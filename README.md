@@ -1,6 +1,8 @@
 # AI Video Director Skill
 
-**V1.0 · 中文 · 跨 Agent 通用 AI 视频导演技能**
+**V1.0 · 跨 Agent 通用 AI 视频导演技能**
+
+[English](README.en.md) · [使用说明](documentation/使用说明.md) · [下载 Skill](dist/AI_Video_Director_V1.0_Skill.zip) · [单文件版](portable/AI_Video_Director_V1.0_Portable.md)
 
 面向 MG 动画、3D 产品广告、AI 生成视频及实拍剪辑的导演式制作规范。通过视觉叙事、美术指导、镜头语言、动效、剪辑与声音设计，改善常见的 PPT 感、机械运动及模板化 AI 感。它不是生成模型或动画引擎，而是能让具有实际制作能力的 Agent 更像导演一样工作的模块化 Skill。
 
@@ -20,9 +22,11 @@
 | Codex、Claude Code、OpenClaw、Gemini CLI、DeepSeek Harness 等支持 Skill 的 Agent | 导入或复制 [ai-video-director](ai-video-director/) 完整目录 |
 | 豆包工作等支持本地技能导入的客户端 | 尝试导入 [纯 Skill ZIP](dist/AI_Video_Director_V1.0_Skill.zip)，按实际能力选择目录或单文件版 |
 | 普通聊天、其他 Agent 或无原生 Skill 机制 | 上传 [Markdown 单文件版](portable/AI_Video_Director_V1.0_Portable.md)，或按需提供相关模块 |
-| 想获取整个项目 | 下载 [完整发布 ZIP](dist/AI_Video_Director_V1.0.zip) |
+| 想获取整个项目 | 下载 [完整公开发行 ZIP](dist/AI_Video_Director_V1.0.zip) |
 
-完整接入说明：[跨 Agent 使用说明](documentation/使用说明.md)。客户端导入方式及实际可用工具可能因版本、权限而异。
+完整接入说明：[跨 Agent 使用说明](documentation/使用说明.md)。下载文件完整性可参考 GitHub 仓库根目录的 SHA256SUMS.txt。客户端导入方式及实际可用工具可能因版本、权限而异。
+
+推荐安装后长期使用：将完整 `ai-video-director/` 目录放到本地 Agent 的技能位置，保留所有相对引用和模板，并检查技能是否已识别。不支持目录式技能时使用单文件版。不必在每个视频任务中重新上传全部规则。
 
 首次任务提示示例：
 
@@ -58,16 +62,19 @@
 - `ai-video-director/`：Skill 入口、12 个专业模块、4 个按需媒介参考、项目状态规范与模板。
 - `portable/`：同源 Markdown 单文件兼容版。
 - `documentation/`：使用说明。
-- `maintenance/`：最终规则账本、历史映射、校验记录与测试证据。
-- `dist/`：三种 V1.0 发布文件。
+- `examples/`：原创的最小 MG 实际执行样片及复现源码，不属于运行时技能。
+- `dist/`：纯 Skill ZIP 与完整公开发行 ZIP。
 
 ## 版本与验证
 
-V1.0 包含 **64 个规则簇、189 条原子规则、20 个运行 Markdown 文件**。完成静态检查、三轮独立场景测试和一轮六秒无声 MG 实际制作测试。查看 [测试与发布说明](maintenance/测试与发布说明.md) 与 [MG 实测样片](maintenance/test-evidence/paper_to_folder.mp4)。
+V1.0 包含 **64 个规则簇、189 条原子规则、20 个运行 Markdown 文件**。完成静态检查、三轮独立场景测试和一轮六秒无声 MG 实际制作测试。查看 [测试说明](documentation/测试说明.md) 与 [MG 执行样片](examples/paper_to_folder.mp4)。
 
-尚未在所有目标外部客户端逐一安装或完整生产长视频。实际执行、渲染和感知能力取决于宿主 Agent 与工具；规则不能保证成片效果。历史706编号及证据缺口说明保留在维护区。
+尚未在所有目标外部客户端逐一安装或完整生产长视频。实际执行、渲染和感知能力取决于宿主 Agent 与工具；规则不能保证成片效果。
 
-## 后续维护
+## 版本维护
+
+查看 [CHANGELOG](CHANGELOG.md)。V1.0 的安装技能及 Portable 规则保持一致；公开发行包仅包含运行所需文件和公开说明。
+
 
 优先用真实项目验证创作表现、连贯性、执行效率及视觉品质，再依据可复现的问题迭代后续版本，避免无限添加规则。最终成片由人类验收。
 

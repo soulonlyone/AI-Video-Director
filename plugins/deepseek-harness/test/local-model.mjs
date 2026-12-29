@@ -11,8 +11,8 @@ export async function localModel(){
     res.setHeader('Content-Type','application/json');res.end(JSON.stringify({object:'list',data:[{id:model,object:'model',created:0,owned_by:'avd-local-test'}]}));return;
    }
    if(req.method!=='POST'||!req.url?.endsWith('/chat/completions')){res.writeHead(404);res.end();return;}
-   let raw='';for await(const chunk of req){raw+=chunk;if(raw.length>8*1024*1024)throw new Error('request too large');}
-   const body=JSON.parse(raw),x=extractScript(body.messages),n=++serial;
+   const chunks=[];let bytes=0;for await(const chunk of req){chunks.push(chunk);bytes+=chunk.length;if(bytes>8*1024*1024)throw new Error('request too large');}
+   const body=JSON.parse(Buffer.concat(chunks).toString('utf8')),x=extractScript(body.messages),n=++serial;
    if(x)requests.push(body);
    const step=x?.script.steps[x?.index];
    const content=x?.script.final??'AVD_LOCAL_TEST';

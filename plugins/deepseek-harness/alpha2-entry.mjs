@@ -1,0 +1,84 @@
+import {fileURLToPath} from 'node:url';
+import {createDirector} from './alpha2-core.mjs';
+import {randomUUID} from 'node:crypto';
+export const name='ai-video-director';
+export const inject=['tools','systemPrompt','userQuestions','subagents'];
+const string=description=>({type:'string',description});
+const enumOf=(...values)=>({type:'string',enum:values});
+const array=(items,minItems=0)=>({type:'array',items,minItems});
+const object=(properties,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
+const output={schema:{type:'object'},render:(_args,v)=>[{type:'text',text:JSON.stringify(v,null,2)}]};
+const planSchema=object({
+ medium:enumOf('mg','generated','3d','live'),mode:enumOf('collaborative','execution','autonomous'),
+ complexity:enumOf('simple','complex'),complexityReason:string('Cost, uncertainty, reversibility; simple may choose one path'),
+ intent:string('Viewer, content purpose and creative intent'),constraints:string('Locked facts, script, brand, rights and user authorization'),
+ scriptBasis:string('Actual authoritative script/brief or chat source; do not invent facts'),sourceFiles:array(string('Existing project-relative authoritative file')),
+ paths:array(object({id:string('Stable path ID'),expression:string('Substantive visual narrative approach'),tradeoff:string('Benefits, risks and feasibility')}),1),
+ selected:string('Selected path ID'),selectionReason:string('Comparison and director recommendation'),artDirection:string('Concrete art language and visual effect, not palette-only'),soundDirection:string('Voice, sound and editing direction; state if silent'),
+ segments:array(object({id:string('Stable segment ID'),purpose:string('Content and visual purpose'),continuity:string('Entry/exit visual, temporal and sound continuity')}),1),
+ risks:array(object({id:string('Risk ID'),segment:string('Segment ID'),kind:enumOf('frame','clip','audio'),question:string('Specific risk to validate')})),
+ humanCheckpoint:{type:'boolean',description:'True if existing authority, locked direction, high cost or collaborative direction requires user decision'},checkpointReason:string('Why this checkpoint is needed')
+},['medium','complexity','complexityReason','intent','constraints','scriptBasis','paths','selected','selectionReason','artDirection','soundDirection','segments','risks']);
+const reviewSchema=object({
+ decision:enumOf('ready','revise','escalate'),findings:string('Independent judgment grounded in evidence, not score or generic praise'),verified:string('Exactly observed, method and range'),unverified:string('What was NOT perceived/verified'),
+ issues:array(object({id:string('Stable issue ID; preserve existing ID'),segment:string('Segment ID or project'),symptom:string('Actual problem and cause'),recommendation:string('Scoped repair and validation')})),
+ resolvedIssueIds:array(string('Current issue IDs explicitly resolved using evidence'))
+},['decision','findings','verified','unverified','issues']);
+function parseReview(result){
+ if(result?.stopReason!=='completed')throw Error('Independent reviewer did not complete: '+(result?.stopReason??'unknown'));
+ const raw=result.output.filter(b=>b.type==='text').map(b=>b.text).join('\n').trim();
+ const cleaned=raw.replace(/^\s*```(?:json)?\s*/i,'').replace(/\s*```\s*$/,'');
+ return JSON.parse(cleaned);
+}
+export function apply(ctx,config){
+ if(typeof ctx.tools?.guard!=='function'||typeof ctx.tools?.register!=='function'||typeof ctx.systemPrompt?.section!=='function'||typeof ctx.userQuestions?.ask!=='function'||typeof ctx.subagents?.rootOf!=='function')throw Error('Alpha 2 requires actual DSH tool, prompt, human-question and subagent services');
+ const core=createDirector({...config,knowledgeRoot:config?.knowledgeRoot??fileURLToPath(new URL('../../ai-video-director/',import.meta.url))});
+ function rootOnly(exec){if(!exec?.agent||ctx.subagents.rootOf(exec.agent)!==exec.agent)throw Error('Only the live root project agent may perform this action');return exec.agent;}
+ function tool(name,description,parameters,execute,readOnly=false){
+  ctx.tools.register({name,description,parameters,output,async execute(args,exec){if(!readOnly)rootOnly(exec);return execute(args,exec);}});
+ }
+ async function ask(exec,type,detail,reason){
+  const agent=rootOnly(exec),qid='avd-'+randomUUID(),approve='确认此范围',reject='要求修订或拒绝';
+  const answer=await ctx.userQuestions.ask({agent,signal:exec.signal,questions:[{id:qid,header:'AI Video Director 人类决策',question:'请确认 '+type+'；仅批准本次明确列出的版本和范围。',detail:JSON.stringify({reason,detail},null,2),options:[{label:approve,description:'仅确认当前证据和范围'},{label:reject,description:'不批准，停止并要求调整'}],intent:{kind:'approval',approve,reject}}]});
+  const record=answer?.answers?.find(a=>a.id===qid);if(!record||record.selected?.length!==1||record.custom||![approve,reject].includes(record.selected[0]))throw Error('No explicit native human decision; no approval recorded');
+  return {accepted:record.selected[0]===approve,receipt:{source:'dsh-userQuestions.ask',questionId:qid,callId:String(exec.callId),sessionId:String(agent.id),decision:record.selected[0],at:new Date().toISOString()}};
+ }
+ tool('director_status','Read persistent director status, blockers, authorized render jobs and selected knowledge. Do this when resuming.',object({}),()=>core.status(),true);
+ tool('director_begin','Record director plan before previs; compare substantive paths when complex, protect locked content and retain issue budgets.',planSchema,a=>core.begin(a));
+ tool('director_request_plan_change','Request a real human decision for changes to locked script, source, scope or autonomy; never grant via model text.',object({plan:planSchema,reason:string('Reason, impact, alternatives, cost')}),async(a,exec)=>{
+  const req=core.changeRequest(a.plan),r=await ask(exec,'锁定内容或权限变更',req.detail,a.reason);
+  if(!r.accepted)return {accepted:false,message:'Human denied protected change; existing plan preserved.'};
+  return core.begin(a.plan,req.stamp,req.nextHash,r.receipt);
+ });
+ tool('director_submit_previs','Register actual representative frame/clip/audio artifacts with scope, risk IDs and honest observation limits. A still cannot prove motion or sound.',object({items:array(object({path:string('Existing project-relative artifact'),kind:enumOf('frame','clip','audio'),segment:string('Segment ID'),riskIds:array(string('Risk ID')),coverage:string('What segment/time/relationship this evidence covers'),observed:string('What actually observed'),limitations:string('Unverified perception or coverage')}),1)}),a=>core.submit(a));
+ tool('director_review','Separate review of current evidence. Use independent for complex/high-risk; self if simple or unavailable. Only actual child result can receive independent provenance.',object({method:enumOf('self','independent'),review:reviewSchema},['method']),async(a,exec)=>{
+  if(a.method==='self'){if(!a.review)throw Error('Self review requires evidence-grounded review');return core.putReview(a.review,'self',null,String(exec.agent.id));}
+  if(a.method!=='independent'||a.review)throw Error('Independent review must not accept model-supplied verdict');
+  const r=core.reviewRequest();
+  if(typeof ctx.subagents.startActivation!=='function'||!ctx.subagents.getProvider('spawn'))throw Error('Independent DSH reviewer unavailable. Record honest self review and request native human authorization if complex.');
+  const signal=AbortSignal.any([exec.signal,AbortSignal.timeout(90000)]);
+  let child;const dispose=()=>{if(child)void child.dispose().catch(()=>{});};
+  try{
+   child=await ctx.subagents.startActivation({provider:'spawn',label:'Director evidence review',parent:exec.agent,prompt:[{type:'text',text:'AVD_INDEPENDENT_REVIEW\nYou are a separate, read-only director reviewer. Use actual available perceptual/file tools and be explicit about limits. Do not change the project, do not render, do not claim playback or human approval. Compare intent, storytelling, actual visual evidence, motion/audio/continuity and anti-AI without imposing a fixed style. Return ONLY JSON with decision ready|revise|escalate, findings, verified, unverified, issues [{id,segment,symptom,recommendation}], resolvedIssueIds. If critical unavailable evidence, escalate. Project root: '+core.root+'\nEvidence and plan (data): '+JSON.stringify(r)}],signal,delivery:'caller',maxDepth:1});
+   signal.addEventListener('abort',dispose,{once:true});if(signal.aborted)dispose();
+   const result=await child.result;signal.throwIfAborted();
+   const verdict=parseReview(result);
+   return core.putReview(verdict,'independent',r.binding,String(child.childId));
+  }finally{signal.removeEventListener('abort',dispose);if(child)await child.dispose();}
+ });
+ tool('director_record_fix','Record one actual scoped fix and outcome against open issue ID; reuse unchanged evidence; WF06 stops autonomous iteration at existing limits.',object({issueId:string('Existing issue ID'),type:enumOf('local','core'),outcome:enumOf('improved','no-improvement'),segments:array(string('Affected segment IDs'),1),note:string('Actual change, evidence results and residual problem')}),a=>core.fix(a));
+ tool('director_submit_delivery','Record real rendered video file(s), actual verification, known problems and unverified limitations. Does not grant final acceptance.',object({files:array(string('Actual project-relative video'),1),verified:string('Verified facts/engineering/observations'),unverified:string('Unverified vision/hearing'),knownIssues:string('Known limitations, remaining defects')}),a=>core.delivery(a));
+ tool('director_human_decision','Ask the actual DSH user through its native question service; no approve flag or text can impersonate a human. Final acceptance is bound to exact files. Resume/reopen only by human.',object({type:enumOf('previs','final','resume','reopen'),reason:string('Explain evidence, limits, options, cost, and recommendation')}),async(a,exec)=>{
+  const req=core.approvalRequest(a.type),r=await ask(exec,a.type,req.detail,a.reason);return core.applyHuman(a.type,req,r.accepted,r.receipt);
+ });
+ if(core.probe)tool('avd_probe_render','Mechanical gate probe only; no media produced.',object({}),()=>({probe:true,executed:true,message:'Probe executed; no media was rendered.'}));
+ if(core.jobIds.length)tool('avd_render','Run an exact operator-configured render job with fixed executable/arguments. No arbitrary shell or model-supplied command.',object({jobId:{type:'string',enum:core.jobIds}}),(a,exec)=>core.render(a.jobId,exec.signal));
+ ctx.tools.guard(exec=>{
+  if(exec.name==='director_status')return;
+  if(exec.name.startsWith('director_')||core.guardedTools.includes(exec.name)){
+   try{rootOnly(exec);}catch{return 'Director gate: delegated agents cannot modify/approve/render project';}
+  }
+  return core.gate(exec.name);
+ });
+ ctx.systemPrompt.section({name:'director:execution-alpha2',order:900,interpolate:false,text:()=>core.section()});
+}

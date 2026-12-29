@@ -6,10 +6,11 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
-import { packBundle, npm, manifest, knowledgeRoot } from '../scripts/pack-bundle.mjs';
+import { npm, manifest as currentManifest, knowledgeRoot, repoRoot } from '../scripts/pack-bundle.mjs';
 import { scenarios, fixturePng, scriptFor, verifyScenario, extractScript } from './contract.mjs';
 import { localModel } from './local-model.mjs';
 
+const manifest={...currentManifest,version:'1.1.0-alpha.1.1'};
 const separator=process.argv.indexOf('--',2);
 if(separator<0||!process.argv[separator+1]){
  console.error('Usage: node test/live-dsh.mjs -- <actual DSH executable> [fixed CLI prefix arguments]');process.exit(2);
@@ -45,7 +46,7 @@ try{
  // Do not treat a similar prerelease or later stable version as validated.
  const output=version.stdout.trim();
  assert.match(output,/(?:^|\s|v)0\.4\.0-rc\.1(?:\s|$)/,'Unsupported real DSH version: '+output);
- const bundle=packBundle(join(root,'packages'));
+ const bundle={file:join(repoRoot,'dist','ai-video-director-dsh-1.1.0-alpha.1.1.tgz')};
  await run('init-profile',[...profileArgs,'--from-default-profile','headless','--dump-config']);
  await run('managed-install',['plugin','--profile',profile,'add',bundle.file,'--offline']);
  const profileManifest=JSON.parse(readFileSync(join(profileRoot,'package.json'),'utf8'));

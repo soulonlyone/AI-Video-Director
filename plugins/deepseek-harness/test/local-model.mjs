@@ -1,9 +1,9 @@
 import { createServer } from 'node:http';
-import { extractScript } from './contract.mjs';
+import { extractScript, messageText } from './contract.mjs';
 
 // Local deterministic OpenAI-compatible model; real DSH owns all tool execution.
-export async function localModel(){
- const requests=[];let serial=0;
+export async function localModel({independentReview=null}={}){
+ const requests=[],reviewRequests=[];let serial=0;
  const model='avd-test-model';
  const server=createServer(async(req,res)=>{
   try{
@@ -15,7 +15,9 @@ export async function localModel(){
    const body=JSON.parse(Buffer.concat(chunks).toString('utf8')),x=extractScript(body.messages),n=++serial;
    if(x)requests.push(body);
    const step=x?.script.steps[x?.index];
-   const content=x?.script.final??'AVD_LOCAL_TEST';
+   const isReviewer=!x&&independentReview&&body.messages?.some(m=>m.role==='user'&&messageText(m.content).includes('AVD_INDEPENDENT_REVIEW'));
+   if(isReviewer)reviewRequests.push(body);
+   const content=x?.script.final??(isReviewer?JSON.stringify(independentReview):'AVD_LOCAL_TEST');
    const tool=step?{id:'call_'+n,type:'function',function:{name:step.tool,arguments:JSON.stringify(step.arguments??{})}}:null;
    const finish=tool?'tool_calls':'stop',id='chatcmpl-avd-'+n,created=Math.floor(Date.now()/1000);
    const usage={prompt_tokens:100,completion_tokens:10,total_tokens:110};
@@ -31,5 +33,5 @@ export async function localModel(){
  });
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
  const port=server.address().port;
- return {port,requests,close:()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();})};
+ return {port,requests,reviewRequests,close:()=>new Promise(resolve=>{server.close(resolve);server.closeAllConnections();})};
 }

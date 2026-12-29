@@ -1,0 +1,157 @@
+// Opt-in real-host contract. Never loads the user's desktop profile.
+// Usage: node test/live-alpha2.mjs -- <dsh executable> [fixed CLI prefix args...]
+// Desktop: set AVD_DSH_ELECTRON=1; pass Electron executable and .../lib/bin.js.
+import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, isAbsolute } from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { npm, packBundle, manifest, knowledgeRoot } from '../scripts/pack-bundle.mjs';
+import { extractScript } from './contract.mjs';
+import { plan,evidence,ready,revise,complex } from './alpha2-fixtures.mjs';
+import { localModel } from './local-model.mjs';
+
+const separator=process.argv.indexOf('--',2);
+if(separator<0||!process.argv[separator+1]){
+ console.error('Usage: node test/live-alpha2.mjs -- <actual DSH executable> [fixed CLI prefix arguments]');process.exit(2);
+}
+const [command,...prefix]=process.argv.slice(separator+1);
+const root=mkdtempSync(join(tmpdir(),'avd-live-contract-')),home=join(root,'home'),project=join(root,'project'),logs=join(root,'logs'),profile='avd-contract';
+for(const d of [home,project,logs])mkdirSync(d);
+console.log('Isolated test root (local evidence; do not publish raw logs): '+root);
+const env={...process.env};
+for(const k of Object.keys(env))if(/^DSH_|API_KEY|TOKEN|SECRET|PASSWORD|^ELECTRON_RUN_AS_NODE$/i.test(k))delete env[k];
+env.DSH_HOME=home;env.AVD_LOCAL_TEST_KEY='avd-local-test-not-a-secret';
+if(process.env.AVD_DSH_ELECTRON==='1')env.ELECTRON_RUN_AS_NODE='1';
+const run=(label,args,allowFailure=false)=>new Promise((resolve,reject)=>{
+ const child=spawn(command,[...prefix,...args],{cwd:project,env,shell:false,windowsHide:true,stdio:['ignore','pipe','pipe']});
+ let stdout='',stderr='',expired=false;
+ const timer=setTimeout(()=>{expired=true;child.kill();child.stdout.destroy();child.stderr.destroy();reject(new Error(label+' timed out; inspect isolated test directory: '+root));},120000);
+ child.stdout.setEncoding('utf8');child.stderr.setEncoding('utf8');child.stdout.on('data',b=>stdout+=b);child.stderr.on('data',b=>stderr+=b);
+ child.on('error',e=>{clearTimeout(timer);reject(e);});
+ child.on('close',(code)=>{
+  clearTimeout(timer);writeFileSync(join(logs,label+'.stdout.log'),stdout);writeFileSync(join(logs,label+'.stderr.log'),stderr);
+  writeFileSync(join(logs,label+'.meta.json'),JSON.stringify({pid:child.pid,code,expired},null,2));
+  if(expired||(!allowFailure&&code!==0))return reject(new Error(label+' failed (code '+code+'); see local logs'));
+  resolve({stdout,stderr,code,pid:child.pid});
+ });
+});
+const profileArgs=['--profile',profile];
+const profileRoot=join(home,'profiles',profile);
+const statePath=join(project,'.director','state-v2.json');
+const readState=()=>existsSync(statePath)?JSON.parse(readFileSync(statePath,'utf8')):null;
+let server;
+try{
+ const version=await run('version',['--version']);
+ // Do not treat a similar prerelease or later stable version as validated.
+ const output=version.stdout.trim();
+ assert.match(output,/(?:^|\s|v)0\.4\.0-rc\.1(?:\s|$)/,'Unsupported real DSH version: '+output);
+ const bundle=packBundle(join(root,'packages'));
+ await run('init-profile',[...profileArgs,'--from-default-profile','headless','--dump-config']);
+ await run('managed-install',['plugin','--profile',profile,'add',bundle.file,'--offline']);
+ const profileManifest=JSON.parse(readFileSync(join(profileRoot,'package.json'),'utf8'));
+ assert.ok(profileManifest.dsh.profile.bundles.includes(manifest.name),'bundle not registered by real plugin manager');
+ const installed=JSON.parse(readFileSync(join(profileRoot,'node_modules',manifest.name,'package.json'),'utf8'));
+ assert.equal(installed.version,manifest.version);assert.equal(installed.engines.dsh,manifest.engines.dsh);
+ const disabled=await run('installed-disabled',[...profileArgs,'--dump-config']);
+ const row=(yaml,id)=>yaml.split(/\r?\n/).slice(yaml.split(/\r?\n/).findIndex(l=>l.trim()==='- id: '+id)).join('\n').split(/\n(?=- id: |# == )/)[0];
+ assert.ok(disabled.stdout.includes('- id: ai-video-director-alpha'),'bundle patch missing');
+ assert.match(row(disabled.stdout,'ai-video-director-alpha'),/disabled:\s*true/);
+ // Override only the existing bundle row. No raw plugin insert or direct import.
+ const ffmpeg=process.env.AVD_FFMPEG??(process.platform==='win32'?'':spawnSync('which',['ffmpeg'],{encoding:'utf8'}).stdout.trim());
+ const ffprobe=process.env.AVD_FFPROBE??'ffprobe';
+ assert.ok(isAbsolute(ffmpeg)&&existsSync(ffmpeg),'Set AVD_FFMPEG to the actual absolute ffmpeg executable');
+ const clipArgs=['-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=gray:s=64x64:r=12','-t','0.5','-an','-c:v','mpeg4','-n'];
+ const make=(args)=>{const r=spawnSync(ffmpeg,args,{cwd:project,encoding:'utf8',timeout:15000});assert.equal(r.status,0,r.stderr);};
+ make(['-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=gray:s=64x64','-frames:v','1','-threads','1','probe.png']);
+ make([...clipArgs,'previs.mp4']);
+ writeFileSync(join(profileRoot,'cordis.patch.yml'),'- id: ai-video-director-alpha\n  disabled: false\n  config: '+JSON.stringify({projectRoot:project.replaceAll('\\','/'),probe:true,renderTools:['avd_probe_render'],ffprobePath:ffprobe,renderJobs:[{id:'fixture',executable:ffmpeg,args:[...clipArgs,'final.mp4'],output:'final.mp4',kind:'delivery',timeoutMs:15000}]})+'\n');
+
+
+ // Negative control: install a harmless synthetic bundle requiring an incompatible DSH.
+ const wrong=join(root,'engine-probe');mkdirSync(wrong);
+ const wrongName='avd-contract-engine-probe';
+ writeFileSync(join(wrong,'package.json'),JSON.stringify({name:wrongName,version:'1.0.0',type:'module',main:'index.mjs',files:['index.mjs','cordis.patch.yml'],engines:{dsh:'0.0.0'},dsh:{bundle:{patch:'./cordis.patch.yml'}}}));
+ writeFileSync(join(wrong,'index.mjs'),'export function apply(){throw new Error("Incompatible contract sentinel must never load");}\n');
+ writeFileSync(join(wrong,'cordis.patch.yml'),'- insert:\n    - id: avd-incompatible-sentinel\n      name: '+wrongName+'\n');
+ const [badPack]=JSON.parse(npm(['pack','--offline','--ignore-scripts','--json','--pack-destination',wrong],{cwd:wrong}));
+ const badProfile='avd-version-contract';
+ await run('init-incompatible-profile',['--profile',badProfile,'--from-default-profile','headless','--dump-config']);
+ const badInstall=await run('incompatible-install',['plugin','--profile',badProfile,'add',join(wrong,badPack.filename),'--offline'],true);
+ const badDump=await run('incompatible-dump',['--profile',badProfile,'--dump-config'],true);
+ const badText=badInstall.stdout+'\n'+badInstall.stderr+'\n'+badDump.stdout+'\n'+badDump.stderr;
+ assert.match(badText,/incompatible.version|incompatib(?:le|ility)|engines\.dsh|does not satisfy|requires.*0\.0\.0/i,'negative control must report version incompatibility, not just a generic install failure');
+ assert.match(badText,/0\.0\.0/,'version refusal must identify the deliberately unsupported version');
+ assert.ok(badInstall.code!==0||badDump.code!==0||!badDump.stdout.includes('- id: avd-incompatible-sentinel'),'incompatible bundle activated');
+ assert.ok(!badDump.stdout.includes('- id: avd-incompatible-sentinel'),'incompatible bundle row present');
+
+ server=await localModel({independentReview:ready});
+ const modelPatch=join(root,'model.patch.yml');
+ writeFileSync(modelPatch,`- insert:
+    - id: llm-pi-ai-avd-local-test
+      name: '@deepseek-ai/dsh-llm-pi-ai/provider'
+      config:
+        provider: avdlocal
+        displayName: AVD Deterministic Local Test Model
+        apiKeyEnv: AVD_LOCAL_TEST_KEY
+        api: openai-completions
+        baseURL: http://127.0.0.1:${server.port}/v1
+        models:
+          - id: avd-test-model
+            name: AVD Test Model
+- id: agent-default-model
+  config:
+    provider: avdlocal
+    model: avd-test-model
+`);
+ const base=[...profileArgs,'--patch',modelPatch];
+ const composed=await run('enabled-config',[...base,'--dump-config']);
+ assert.ok(composed.stdout.includes('- id: ai-video-director-alpha'));
+ assert.doesNotMatch(row(composed.stdout,'ai-video-director-alpha'),/disabled:\s*true/);
+ const pids=new Set();let session,calls=0,denied=0,rendered=0;
+ const complexPlan={...complex,risks:[...complex.risks,{id:'motion',segment:'s1',kind:'clip',question:'Test dynamic metadata'}]};
+ const clip={items:[{path:'previs.mp4',kind:'clip',segment:'s1',riskIds:['motion'],coverage:'0–0.5s synthetic clip',observed:'ffprobe metadata only',limitations:'No continuous perception'}]};
+ const step=(tool,args={},error=null)=>({tool,arguments:args,error});
+ const probeStep=(error=null)=>step('avd_probe_render',{},error);
+ const phases=[
+  {id:'alpha2-01-planning',steps:[step('director_status'),probeStep('No director plan'),step('director_begin',{...complexPlan,paths:plan.paths},'creative paths'),step('director_begin',complexPlan),probeStep('No representative'),step('director_submit_previs',evidence()),probeStep('Missing risk evidence: motion')]},
+  {id:'alpha2-02-review',steps:[step('director_submit_previs',clip),probeStep('ready review'),step('director_review',{method:'self',review:ready}),probeStep('Native human decision'),step('director_review',{method:'independent'}),probeStep()]},
+  {id:'alpha2-03-render-final',steps:[step('avd_render',{jobId:'fixture'}),step('director_submit_delivery',{files:['final.mp4'],verified:'Actual video metadata, mechanical test',unverified:'No human or perceptual assessment',knownIssues:'Synthetic footage only'}),step('director_human_decision',{type:'final',reason:'Headless has no human provider; must not accept'},'no user-questions answerer'),step('director_status')]},
+  {id:'alpha2-04-tamper',tamper:true,steps:[probeStep('Evidence changed or missing'),step('director_status')]},
+  {id:'alpha2-05-stop',restore:true,steps:[step('director_begin',{...plan,intent:'Revised test direction'}),step('director_submit_previs',evidence()),step('director_review',{method:'self',review:revise}),step('director_record_fix',{issueId:'issue1',type:'local',outcome:'no-improvement',segments:['s1'],note:'First mechanical iteration'}),step('director_submit_previs',evidence()),step('director_review',{method:'self',review:revise}),step('director_record_fix',{issueId:'issue1',type:'local',outcome:'no-improvement',segments:['s1'],note:'Second mechanical iteration'}),probeStep('Stopped')]},
+  {id:'alpha2-06-resume-block',steps:[step('director_status'),probeStep('Stopped'),step('director_begin',plan,'stopped')]}
+ ];
+ const originalFrame=readFileSync(join(project,'probe.png'));
+ for(const s of phases){
+  if(s.tamper){const mutated=Buffer.from(originalFrame);mutated[30]^=1;writeFileSync(join(project,'probe.png'),mutated);}
+  if(s.restore)writeFileSync(join(project,'probe.png'),originalFrame);
+  const script={id:s.id,final:'AVD_TEST_DONE '+s.id,steps:s.steps.map(({tool,arguments:args})=>({tool,arguments:args}))};
+  const task='Deterministic mechanical test. Follow AVD_TEST_SCRIPT exactly. AVD_TEST_SCRIPT '+JSON.stringify(script);
+  const r=await run(s.id,[...base,'--json',...(session?['--session-id',session]:[]),task]);
+  const events=r.stdout.trim().split(/\r?\n/).filter(Boolean).map(JSON.parse);
+  const sid=events.find(e=>e.type==='session')?.sessionId;assert.ok(sid);if(session)assert.equal(sid,session);else session=sid;
+  const finished=events.find(e=>e.type==='final');assert.equal(finished?.reason?.kind,'completed');assert.equal(finished?.text,script.final);
+  const tc=events.filter(e=>e.type==='tool_call'),tr=events.filter(e=>e.type==='tool_result');
+  assert.equal(tc.length,s.steps.length,s.id);assert.equal(tr.length,tc.length);
+  for(let i=0;i<tc.length;i++){
+   const x=s.steps[i],c=tc[i],a=tr[i];assert.equal(c.tool,x.tool);assert.deepEqual(c.input,x.arguments);assert.equal(a.callId,c.callId);
+   if(x.error){assert.equal(a.status,'error',s.id+' '+c.tool+': '+a.result);assert.ok(a.result.toLowerCase().includes(x.error.toLowerCase()),a.result);if(c.tool==='avd_probe_render')denied++;}
+   else{assert.equal(a.status,'completed',s.id+' '+c.tool+': '+a.result);if(c.tool==='avd_probe_render')assert.equal(JSON.parse(a.result).executed,true);if(c.tool==='avd_render')rendered++;}
+  }
+  calls+=tc.length;pids.add(r.pid);
+  const disk=readState();
+  if(s.id==='alpha2-02-review'){assert.equal(disk.review.origin,'independent');assert.ok(disk.review.reviewer);}
+  if(s.id==='alpha2-03-render-final'){assert.equal(disk.accepted,null);assert.equal(disk.delivery.files[0].media.width,64);assert.ok(existsSync(join(project,'final.mp4')));}
+  if(s.id==='alpha2-05-stop'||s.id==='alpha2-06-resume-block'){assert.equal(disk.issues[0].attempts.length,2);assert.ok(disk.stopped);}
+  writeFileSync(join(logs,s.id+'.state.json'),JSON.stringify(disk,null,2));
+  console.log('PASS '+s.id);
+ }
+ assert.equal(pids.size,phases.length);assert.equal(rendered,1);assert.equal(server.reviewRequests.length,1);
+ const scripted=server.requests.filter(b=>extractScript(b.messages));
+ assert.ok(scripted.length>=calls+phases.length);
+ assert.ok(scripted.every(b=>!JSON.stringify(b).includes('\ufffd')));
+ assert.ok(scripted.some(b=>JSON.stringify(b.messages).includes('### SKILL.md')));
+ const summary={status:'passed',dsh:manifest.engines.dsh,bundle:manifest.version,managedInstall:true,installedDisabled:true,incompatibleBundleRefused:true,scenarios:phases.length,pids:pids.size,calls,denied,actualRenderJobs:rendered,independentReviewRequests:server.reviewRequests.length,humanFinalAccepted:false,requests:scripted.length,limits:'Deterministic local test model, synthetic 64x64 video. Real tool/child/process/file gates, no artistic assessment or positive real human sign-off.'};
+ writeFileSync(join(root,'summary.json'),JSON.stringify(summary,null,2));console.log(JSON.stringify(summary,null,2));
+}catch(e){writeFileSync(join(root,'summary.json'),JSON.stringify({status:'failed',error:String(e)},null,2));console.error(e);process.exitCode=1;}
+finally{if(server){writeFileSync(join(logs,'model-requests.json'),JSON.stringify(server.requests));writeFileSync(join(logs,'review-requests.json'),JSON.stringify(server.reviewRequests));await server.close();}console.log('Private local evidence: '+root);}

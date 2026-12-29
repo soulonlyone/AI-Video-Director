@@ -1,7 +1,7 @@
-// Distribution adapter only. Preserve Alpha 1's proven native implementation.
+// Distribution adapter for Alpha 2. The legacy overlay/index stays frozen.
 import { fileURLToPath } from 'node:url';
-import { apply as originalApply } from './index.mjs';
-export { name, inject } from './index.mjs';
+import { apply as originalApply } from './alpha2-entry.mjs';
+export { name, inject } from './alpha2-entry.mjs';
 
 export function apply(ctx, config) {
   const packed = new URL('./knowledge/', import.meta.url);

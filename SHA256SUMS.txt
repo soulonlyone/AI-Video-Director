@@ -2,3 +2,4 @@
 412c276ca564dd41cf2c7f0ffcf95f3e0ce450c8e33cb245e914e7b640c09ac0  dist/AI_Video_Director_V1.0_Skill.zip
 5f7b3a2d6e717d0e31a7d95b78ce0a7a402edf43151c06cc71873fe0bd71e953  portable/AI_Video_Director_V1.0_Portable.md
 ad27d33ac913319f33eda8d5a6f29043544ab29d14917ff84a0ce441278716e1  dist/ai-video-director-dsh-1.1.0-alpha.1.1.tgz
+c96b5fc3d26eb1b0ff53a5a7a0465db7b405a49b195f94d764999929ea850cde  dist/ai-video-director-dsh-1.1.0-alpha.2.tgz

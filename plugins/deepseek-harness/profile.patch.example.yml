@@ -5,5 +5,6 @@
   config:
     projectRoot: 'C:/path/to/empty-director-probe'
     probe: true
+    # Production: remove probe, configure exact renderTools or fixed renderJobs.
     renderTools:
       - avd_probe_render

@@ -22,10 +22,11 @@ export function packBundle(dest) {
   const out=resolve(dest); mkdirSync(out,{recursive:true});
   const stage=mkdtempSync(join(tmpdir(),'avd-pack-'));
   try {
-    for (const f of ['package.json','bundle-entry.mjs','index.mjs','core.mjs','cordis.patch.yml','README.md']) cpSync(join(packageRoot,f),join(stage,f));
+    for (const f of ['package.json','bundle-entry.mjs','alpha2-entry.mjs','alpha2-core.mjs','cordis.patch.yml','README.md']) cpSync(join(packageRoot,f),join(stage,f));
     // Copy the authoritative reference tree exactly, including its original line endings.
     const refs=join(knowledgeRoot,'references'), bundled=join(stage,'knowledge','references');
     mkdirSync(bundled,{recursive:true});
+    cpSync(join(knowledgeRoot,'SKILL.md'),join(stage,'knowledge','SKILL.md'));
     for(const f of readdirSync(refs,{withFileTypes:true})) {
       if(!f.isFile() || !f.name.endsWith('.md')) throw new Error('Unexpected reference entry: '+f.name);
       cpSync(join(refs,f.name),join(bundled,f.name));

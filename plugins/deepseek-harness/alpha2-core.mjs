@@ -1,7 +1,8 @@
 import {createHash,randomUUID} from 'node:crypto';
-import {realpathSync,readFileSync,writeFileSync,renameSync,mkdirSync,rmdirSync,lstatSync,statSync,existsSync,openSync,readSync,closeSync,unlinkSync} from 'node:fs';
+import {realpathSync,readFileSync,writeFileSync,renameSync,mkdirSync,rmdirSync,readdirSync,lstatSync,statSync,existsSync,openSync,readSync,closeSync,unlinkSync} from 'node:fs';
 import {resolve,relative,isAbsolute,sep,dirname,extname} from 'node:path';
 import {spawnSync,spawn} from 'node:child_process';
+import {loadProfiles,profileJob,outputProvenance,extractFrames} from './alpha3-production.mjs';
 
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const hashObject=x=>sha(JSON.stringify(x));
@@ -74,7 +75,10 @@ export function createDirector(config){
   const kind=one(j.kind??'delivery',['delivery','clip'],'render output kind');
   jobs.set(name,{id:name,executable:j.executable,args:[...args],output,timeout,kind});
  }
- const guarded=new Set(renderTools);if(jobs.size)guarded.add(RENDER);if(probe)guarded.add(PROBE);
+ const profiles=loadProfiles(config,root,internal),formalProfiles=[...profiles.values()].filter(p=>p.role==='delivery'),previewProfiles=[...profiles.values()].filter(p=>p.role==='previs');
+ const requireManagedDelivery=config.requireManagedDelivery===true;
+ if(requireManagedDelivery&&!jobs.size&&!formalProfiles.length)throw Error('requireManagedDelivery needs a managed formal render profile or job');
+ const guarded=new Set(renderTools);if(jobs.size)guarded.add(RENDER);if(formalProfiles.length)guarded.add('avd_render_version');if(probe)guarded.add(PROBE);
  if(!guarded.size)throw Error('Configure explicit renderTools or renderJobs; no unguarded active project');
  if(!probe&&guarded.has(PROBE))throw Error('Probe is opt-in only');
  const ffprobe=config.ffprobePath??'ffprobe';
@@ -151,13 +155,13 @@ export function createDirector(config){
   if(s.plan&&(s.plan.humanCheckpoint||(s.plan.complexity==='complex'&&s.review?.origin!=='independent'))&&s.preApproval?.binding!==binding)errors.push('Native human decision required for this previs');
   return errors;
  }
- function gate(name){
-  if(!guarded.has(name))return undefined;
+ function formalGate(){
   try{const reasons=renderReasons(read());return reasons.length?'Director gate: '+reasons.join('; '):undefined;}catch{return 'Director gate: invalid project state or evidence; restore/review state.';}
  }
+ function gate(name){return guarded.has(name)?formalGate():undefined;}
  function status(){
   const s=read();const active=phase(s),reasons=renderReasons(s);
-  return {phase:active,state:s,formalRenderBlocked:!!reasons.length,blockers:reasons,guardedTools:[...guarded],renderJobs:[...jobs.values()].map(({id,output,kind})=>({id,output,kind})),legacyStatePresent:existsSync(legacy),selectedModules:modules(s).map(({path,sha256})=>({path,sha256})),limitations:'Protocol and file integrity only. Model review is not proof of visual/audio perception or human approval. Unregistered tools and direct shell are not sandboxed.'};
+  return {phase:active,state:s,formalRenderBlocked:!!reasons.length,blockers:reasons,guardedTools:[...guarded],renderJobs:[...jobs.values()].map(({id,output,kind})=>({id,output,kind})),renderProfiles:[...profiles.values()].map(({id,role,kind,outputDir,extension})=>({id,role,kind,outputDir,extension})),requireManagedDelivery,legacyStatePresent:existsSync(legacy),selectedModules:modules(s).map(({path,sha256})=>({path,sha256})),limitations:'Protocol and file integrity only. Model review is not proof of visual/audio perception or human approval. Unregistered tools and direct shell are not sandboxed.'};
  }
  function resetReview(s){s.review=null;s.preApproval=null;s.delivery=null;s.accepted=null;}
  function planInput(a){return normalizePlan(a,p=>inspect(p,'source'));}
@@ -236,10 +240,19 @@ export function createDirector(config){
    audit(s,'fix',{issue:i.id,targets,type,outcome});
   });return status();
  }
+ function provenance(s,files){return files.map(f=>({path:f.path,...outputProvenance(s,f,targetFingerprint(s))}));}
+ function requireProvenance(s,files){if(requireManagedDelivery&&provenance(s,files).some(f=>f.origin!=='managed-current'))throw Error('Delivery requires current managed formal render provenance');}
+ function productionSummary(){
+  const s=read(),events=s.history,outputs=s.outputHistory;
+  const exact=s.delivery?s.delivery.files.map(f=>!matches(f)?{path:f.path,origin:'stale-file'}:s.delivery.binding!==targetFingerprint(s)||!sourceOk(s)||!evidenceOk(s)?{path:f.path,origin:'stale-scope'}:{path:f.path,...outputProvenance(s,f,targetFingerprint(s))}):[];
+  return {revision:s.revision,managed:{formal:outputs.filter(o=>o.role==='delivery').length,previs:outputs.filter(o=>o.role==='previs').length,legacy:outputs.filter(o=>!o.role).length},currentDelivery:exact,requireManagedDelivery,
+   repairs:events.filter(e=>e.event==='fix').length,reviews:events.filter(e=>e.event==='review').length,humanDecisions:events.filter(e=>e.event==='human-decision').length,stopped:!!s.stopped,accepted:!!s.accepted&&phase(s)==='human-accepted',
+   limits:'Managed provenance is an exact output hash/revision/binding, not artistic quality or proof that all external tools are controlled.'};
+ }
  function delivery(a){
   write(s=>{
    checkMutable(s);const reasons=renderReasons(s);if(reasons.length)throw Error('Delivery blocked: '+reasons.join('; '));
-   const files=list(a.files,'delivery files',1,12).map(p=>inspect(p,'delivery'));uniq(files.map(f=>f.path),'delivery file');
+   const files=list(a.files,'delivery files',1,12).map(p=>inspect(p,'delivery'));uniq(files.map(f=>f.path),'delivery file');requireProvenance(s,files);
    s.delivery={files,verified:text(a.verified,'actually checked'),unverified:text(a.unverified,'not checked'),knownIssues:text(a.knownIssues,'known issues'),binding:targetFingerprint(s)};
    s.accepted=null;audit(s,'delivery',{files:files.map(f=>f.path)});
   });return status();
@@ -247,7 +260,7 @@ export function createDirector(config){
  function approvalRequest(type){
   const s=read();
   if(type==='previs'){checkMutable(s);if(needs(s).length||s.review?.binding!==targetFingerprint(s)||s.review?.decision!=='ready'||s.issues.some(i=>i.open))throw Error('Finish current review before requesting authorization');if(s.preApproval?.binding===targetFingerprint(s))throw Error('Already authorized for current evidence');return {revision:s.revision,required:!!(s.plan.humanCheckpoint||s.plan.complexity==='complex'&&s.review?.origin!=='independent'),stamp:stateFingerprint(s),binding:targetFingerprint(s),detail:{plan:s.plan.intent,selected:s.plan.paths.find(p=>p.id===s.plan.selected),artDirection:s.plan.artDirection,risks:s.plan.risks,review:s.review,reason:s.plan.humanCheckpoint??'complex review fallback',artifacts:s.evidence.map(e=>({path:e.path,coverage:e.coverage,sha256:e.sha256}))}};}
-  if(type==='final'){checkMutable(s);if(!s.delivery||s.delivery.binding!==targetFingerprint(s)||!s.delivery.files.every(matches)||renderReasons(s).length)throw Error('Current actual delivery and review required');return {revision:s.revision,stamp:stateFingerprint(s),binding:outputsFingerprint(s),detail:s.delivery};}
+  if(type==='final'){checkMutable(s);if(!s.delivery||s.delivery.binding!==targetFingerprint(s)||!s.delivery.files.every(matches)||renderReasons(s).length)throw Error('Current actual delivery and review required');requireProvenance(s,s.delivery.files);return {revision:s.revision,stamp:stateFingerprint(s),binding:outputsFingerprint(s),detail:s.delivery};}
   if(type==='resume'){if(!s.stopped||s.activeRender)throw Error('No stopped issue awaiting human decision');return {revision:s.revision,stamp:stateFingerprint(s),binding:null,detail:{stopped:s.stopped,issues:s.issues,coreRebuilds:s.coreRebuilds}};}
   if(type==='reopen'){if(!s.accepted||s.activeRender)throw Error('No accepted version to reopen');return {revision:s.revision,stamp:stateFingerprint(s),binding:null,detail:s.delivery};}
   throw Error('Unknown decision');
@@ -257,6 +270,7 @@ export function createDirector(config){
    if(request.stamp!==stateFingerprint(s))throw Error('Project changed during question; authorization not applied');
    if(type==='previs'&&(!evidenceOk(s)||!sourceOk(s)))throw Error('Evidence changed during question');
    if(type==='final'&&(!s.delivery?.files.every(matches)||!sourceOk(s)||!evidenceOk(s)))throw Error('Output changed during question');
+   if(type==='final')requireProvenance(s,s.delivery.files);
    audit(s,'human-decision',{type,accepted,receipt});
    if(!accepted){if(type==='previs'||type==='final')s.stopped={reason:'Human requested revision / declined '+type,issue:null};return;}
    if(type==='previs')s.preApproval={binding:request.binding,receipt};
@@ -286,12 +300,21 @@ export function createDirector(config){
  }
  async function render(jobId,signal){
   const j=jobs.get(id(jobId));if(!j)throw Error('Unknown operator-configured job');
-  let token;const output=resolve(root,j.output);
+  return runManaged({...j,role:'delivery'},signal);
+ }
+ async function renderVersion(profileId,version,role,signal){
+  const p=profiles.get(id(profileId));if(!p||p.role!==role)throw Error('Unknown or wrong-role operator render profile');
+  return runManaged(profileJob(p,read().revision,version,root),signal);
+ }
+ async function runManaged(j,signal){
+  let token,binding;const output=resolve(root,j.output);
   write(s=>{
-   const errors=renderReasons(s);if(errors.length)throw Error('Director gate: '+errors.join('; '));
+   if(j.expectedRevision!==undefined&&j.expectedRevision!==s.revision)throw Error('Project revision changed before render; retry with current state');
+   if(j.role==='previs'){checkMutable(s);if(!s.plan||!sourceOk(s))throw Error('Previs requires current director plan and unchanged sources');}
+   else {const errors=renderReasons(s);if(errors.length)throw Error('Director gate: '+errors.join('; '));}
    try{lstatSync(output);throw Error('Refuse overwrite (including symlinks): use distinct output path for new version');}catch(e){if(e.code!=='ENOENT')throw e;}
    const parent=realpathSync(dirname(output));if(parent!==root&&!inside(root,parent)||inside(internal,parent))throw Error('Output parent outside project');
-   token=randomUUID();s.activeRender={token,job:j.id,revision:s.revision,at:new Date().toISOString()};audit(s,'render-start',{job:j.id});
+   token=randomUUID();binding=targetFingerprint(s);s.activeRender={token,job:j.id,revision:s.revision,at:new Date().toISOString()};audit(s,'render-start',{job:j.id,role:j.role});
   });
   try{
    await new Promise((ok,fail)=>{
@@ -305,9 +328,12 @@ export function createDirector(config){
     child.once('close',code=>{clearTimeout(timer);signal?.removeEventListener('abort',stop);code===0&&!timed&&!signal?.aborted?ok():fail(Error('Render failed/cancelled/timed out: '+code+' '+err.slice(-500)));});
    });
    const result=inspect(j.output,j.kind);
-   write(s=>{if(s.activeRender?.token!==token)throw Error('Render ownership lost');s.activeRender=null;s.outputHistory.push({job:j.id,revision:s.revision,result});audit(s,'render-complete',{job:j.id,output:result.path});});
-   return {job:j.id,output:result,quality:'Actual file and ffprobe metadata only; submit delivery and human review.'};
-  }catch(e){write(s=>{if(s.activeRender?.token===token){s.activeRender=null;s.stopped={reason:'Managed render failed; inspect output and ask human before retry',issue:null};audit(s,'render-failed',{job:j.id});}});throw e;}
+   write(s=>{if(s.activeRender?.token!==token)throw Error('Render ownership lost');s.activeRender=null;s.outputHistory.push({job:j.id,revision:s.revision,role:j.role,binding,result,...(j.version?{version:j.version}:{})});audit(s,'render-complete',{job:j.id,role:j.role,output:result.path});});
+   return {job:j.id,role:j.role,output:result,quality:j.role==='previs'?'Actual preview file only; inspect and register relevant evidence.':'Actual file and ffprobe metadata only; submit delivery and human review.'};
+  }catch(e){write(s=>{if(s.activeRender?.token===token){s.activeRender=null;
+    const last=s.history.findLast(e=>e.revision===s.revision&&e.job===j.id&&e.role===j.role&&['render-complete','render-failed'].includes(e.event));
+    if(j.role!=='previs'||last?.event==='render-failed')s.stopped={reason:'Managed render failed; inspect output and ask human before retry',issue:null};
+    audit(s,'render-failed',{job:j.id,role:j.role});}});throw e;}
  }
  // Approval report is separate from state; writing it must not change the bound state stamp.
  function saveApprovalReport(qid,record){
@@ -316,8 +342,18 @@ export function createDirector(config){
   writeFileSync(target,JSON.stringify(record,null,2)+'\n',{flag:'wx',mode:0o600});
   return relative(root,target);
  }
- modules(read());return {root,status,gate,section,begin,submit,putReview,fix,delivery,approvalRequest,applyHuman,render,saveApprovalReport,
+ function readApprovalReport(prefix){
+  checkDir();if(!existsSync(internal))throw Error('No approval report available');
+  if(prefix!==undefined&&(typeof prefix!=='string'||!/^[a-f0-9-]{8,36}$/.test(prefix)))throw Error('Use displayed approval report ID');
+  const files=readdirSync(internal).filter(n=>/^approval-[a-f0-9-]{36}\.json$/.test(n)).filter(n=>!prefix||n.slice(9).startsWith(prefix));
+  if(!files.length)throw Error('No matching approval report');
+  if(prefix&&files.length!==1)throw Error('Ambiguous approval report ID; use full ID');
+  const safe=files.map(n=>{const p=resolve(internal,n),st=lstatSync(p);if(!st.isFile()||st.isSymbolicLink()||st.size>8*1024*1024)throw Error('Invalid approval report');return {n,p,mtime:st.mtimeMs};}).sort((a,b)=>b.mtime-a.mtime);
+  return {reportPath:relative(root,safe[0].p),report:JSON.parse(readFileSync(safe[0].p,'utf8'))};
+ }
+ modules(read());return {root,status,gate,section,begin,submit,putReview,fix,delivery,approvalRequest,applyHuman,render,renderVersion,formalGate,productionSummary,saveApprovalReport,readApprovalReport,
+  sampleFrames:(a,signal)=>extractFrames({root,source:a.source,inspect,ffmpegPath:config.ffmpegPath,times:a.times,signal}),
   changeRequest:a=>{const s=read();checkMutable(s);const next=planInput(a);if(!s.plan||!protectedChange(s.plan,next))throw Error('No protected change; use director_begin');return {revision:s.revision,stamp:stateFingerprint(s),nextHash:hashObject(next),detail:{before:s.plan.constraints,after:next.constraints,sourceBefore:s.plan.sourceFiles,sourceAfter:next.sourceFiles,modeBefore:s.plan.mode,modeAfter:next.mode,creativeBefore:{intent:s.plan.intent,artDirection:s.plan.artDirection,selected:s.plan.paths.find(p=>p.id===s.plan.selected)},creativeAfter:{intent:next.intent,artDirection:next.artDirection,selected:next.paths.find(p=>p.id===next.selected)},checkpointBefore:s.plan.humanCheckpoint,checkpointAfter:next.humanCheckpoint,scriptBefore:s.plan.scriptBasis,scriptAfter:next.scriptBasis}};},
   reviewRequest:()=>{const s=read();checkMutable(s);if(s.review?.binding===targetFingerprint(s)&&s.review.origin==='independent')throw Error('Already completed independent review for this evidence');if(needs(s).length)throw Error(needs(s).join('; '));return {binding:targetFingerprint(s),plan:s.plan,evidence:s.evidence,issues:s.issues.filter(i=>i.open)};},
-  jobIds:[...jobs.keys()],guardedTools:[...guarded],probe};
+  jobIds:[...jobs.keys()],formalProfileIds:formalProfiles.map(p=>p.id),previewProfileIds:previewProfiles.map(p=>p.id),canSample:typeof config.ffmpegPath==='string'&&!!config.ffmpegPath.trim(),guardedTools:[...guarded],probe};
 }

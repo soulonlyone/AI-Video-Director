@@ -1,7 +1,7 @@
-// Distribution adapter for Alpha 2.1. The legacy overlay/index stays frozen.
+// Distribution adapter for Alpha 3. The legacy overlay/index stays frozen.
 import { fileURLToPath } from 'node:url';
-import { apply as originalApply } from './alpha21-entry.mjs';
-export { name, inject } from './alpha21-entry.mjs';
+import { apply as originalApply } from './alpha3-entry.mjs';
+export { name, inject } from './alpha3-entry.mjs';
 
 export function apply(ctx, config) {
   const packed = new URL('./knowledge/', import.meta.url);

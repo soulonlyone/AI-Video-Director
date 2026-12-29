@@ -1,6 +1,6 @@
 # AI Video Director Skill
 
-> **V1.1 Alpha 2.1 开发分支：** [DeepSeek Harness 原生执行层](plugins/deepseek-harness/README.md) · [下载 bundle](dist/ai-video-director-dsh-1.1.0-alpha.2.1.tgz)。优化 Token 相关上下文和人类审批；真实 DSH 0.4.0-rc.1 原机械门禁回归通过，真实视频艺术质量及实际计费改善仍需实测。V1.0 原规则及发行物保持原样。
+> **V1.1 Alpha 3 开发分支：** [DeepSeek Harness 实际生产执行层](plugins/deepseek-harness/README.md) · [下载 bundle](dist/ai-video-director-dsh-1.1.0-alpha.3.tgz)。可版本化渲染、显式终端签名门禁、真实静帧取证、成片来源与复盘；保留 Alpha 2.1 低开销交互，常规原生审批正文硬限 100 字。DSH 0.4.0-rc.1 真实机械契约通过，真实艺术质量待项目验证。
 
 **V1.0 · 跨 Agent 通用 AI 视频导演技能**
 

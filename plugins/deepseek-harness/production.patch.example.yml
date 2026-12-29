@@ -1,0 +1,37 @@
+# Operator-owned example. Replace all placeholder paths and create renders/.
+# Do not enable strict provenance or shell admission on an in-progress project
+# without deciding which existing outputs and actual render entries are covered.
+- id: ai-video-director-alpha
+  disabled: false
+  config:
+    projectRoot: 'C:/path/to/project'
+    ffprobePath: 'C:/path/to/ffprobe.exe'
+    ffmpegPath: 'C:/path/to/ffmpeg.exe'
+    renderTools: []
+    renderProfiles:
+      # Example FFmpeg encoding/preview recipes; adapt to the actual engine.
+      - id: lowcost
+        role: previs
+        kind: clip
+        executable: 'C:/path/to/ffmpeg.exe'
+        args: ['-hide_banner', '-loglevel', 'error', '-i', 'source.mp4', '-t', '3', '-vf', 'scale=640:-2', '-an', '-n', '{output}']
+        outputDir: renders
+        extension: mp4
+        timeoutMs: 30000
+      - id: final
+        role: delivery
+        executable: 'C:/path/to/ffmpeg.exe'
+        args: ['-hide_banner', '-loglevel', 'error', '-i', 'source.mp4', '-c:v', 'libx264', '-c:a', 'aac', '-n', '{output}']
+        outputDir: renders
+        extension: mp4
+        timeoutMs: 600000
+    # Optional: turn on only after confirming real render command signatures
+    # and that formal output must originate from an AVD managed job.
+    # shellPolicy:
+    #   mode: managed-only
+    #   tools:
+    #     - { name: bash, field: command }
+    #     - { name: terminal_send, field: text }
+    #   signatures:
+    #     - ['ffmpeg', '-hide_banner']
+    # requireManagedDelivery: true

@@ -1,0 +1,42 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { packBundle, npm, packageRoot, knowledgeRoot, manifest } from '../scripts/pack-bundle.mjs';
+
+test('bundle declares only the actually verified DSH runtime and starts disabled',()=>{
+ assert.equal(manifest.engines.dsh,'0.4.0-rc.1');
+ assert.equal(manifest.dsh.bundle.patch,'./cordis.patch.yml');
+ assert.match(readFileSync(join(packageRoot,'cordis.patch.yml'),'utf8'),/name: ai-video-director-dsh\s+disabled: true/);
+ assert.match(readFileSync(join(packageRoot,'profile.patch.example.yml'),'utf8'),/^- id: ai-video-director-alpha\s+disabled: false/m);
+});
+test('packed npm artifact installs offline, includes exact references and delegates to unchanged guard',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'avd-bundle-test-'));t.after(()=>rmSync(root,{recursive:true,force:true}));
+ const out=packBundle(join(root,'out'));
+ const project=join(root,'consumer');mkdirSync(project);
+ writeFileSync(join(project,'package.json'),'{"name":"avd-test-consumer","private":true,"version":"1.0.0"}');
+ npm(['install','--ignore-scripts','--offline','--no-audit','--no-fund','--no-package-lock',out.file],{cwd:project});
+ const installed=join(project,'node_modules',manifest.name);
+ const pkg=JSON.parse(readFileSync(join(installed,'package.json'),'utf8'));assert.equal(pkg.engines.dsh,'0.4.0-rc.1');
+ for(const f of ['core.mjs','index.mjs','bundle-entry.mjs','cordis.patch.yml']) assert.deepEqual(readFileSync(join(installed,f)),readFileSync(join(packageRoot,f)));
+ for(const f of readdirSync(join(knowledgeRoot,'references'))) assert.deepEqual(readFileSync(join(installed,'knowledge','references',f)),readFileSync(join(knowledgeRoot,'references',f)));
+ assert.ok(out.files.every(f=>!f.startsWith('test/')&&!f.startsWith('scripts/')&&!f.includes('.director/')));
+ const bundle=await import(pathToFileURL(join(installed,pkg.main)).href);
+ assert.deepEqual(bundle.inject,['tools','systemPrompt']);
+ const tools=new Map();let guard,section;
+ const ctx={tools:{register(x){tools.set(x.name,x)},guard(x){guard=x}},systemPrompt:{section(x){section=x}}};
+ bundle.apply(ctx,{projectRoot:project,probe:true,renderTools:['avd_probe_render']});
+ assert.equal(tools.size,4);assert.match(guard({name:'avd_probe_render'}),/Director gate/);
+ const status=await tools.get('director_status').execute({});
+ const f=status.selectedModules[0];assert.equal(f.sha256,createHash('sha256').update(readFileSync(join(knowledgeRoot,f.path))).digest('hex'));
+ assert.match(section.text(),/references\/01-director-core.md/);
+ await tools.get('director_begin').execute({medium:'mg',mode:'collaborative',intent:'Test creative intent',constraints:'Test constraints'});
+ assert.match(guard({name:'avd_probe_render'}),/Director gate/);
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a1XkAAAAASUVORK5CYII=','base64');
+ writeFileSync(join(project,'probe.png'),png);await tools.get('director_submit_previs').execute({path:'probe.png',review:'Test only'});
+ assert.equal(guard({name:'avd_probe_render'}),undefined);
+ rmSync(join(project,'probe.png'));assert.match(guard({name:'avd_probe_render'}),/Director gate/);
+});

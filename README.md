@@ -1,6 +1,6 @@
 # AI Video Director Skill
 
-> **V1.1 Alpha 1 开发分支：** [DeepSeek Harness 原生插件与接入探针](plugins/deepseek-harness/README.md)。实验版，仅完成模拟宿主测试；V1.0 发行物仍保持原样。
+> **V1.1 Alpha 1.1 开发分支：** [DeepSeek Harness 标准 bundle 与契约测试](plugins/deepseek-harness/README.md) · [下载 bundle](dist/ai-video-director-dsh-1.1.0-alpha.1.1.tgz)。Alpha 1 已在 DSH 0.4.0-rc.1 真实 overlay 测试通过；新分发修订待实际 DSH 受管理安装回归。V1.0 发行物仍保持原样。
 
 **V1.0 · 跨 Agent 通用 AI 视频导演技能**
 

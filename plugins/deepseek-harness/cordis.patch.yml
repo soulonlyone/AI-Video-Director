@@ -1,0 +1,5 @@
+# Installed but inactive by default. Enable only in a dedicated project profile.
+- insert:
+    - id: ai-video-director-alpha
+      name: ai-video-director-dsh
+      disabled: true

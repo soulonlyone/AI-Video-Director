@@ -1,0 +1,9 @@
+# Patch the installed bundle's existing row; do NOT insert another plugin.
+# Save outside the repository or in the dedicated DSH profile.
+- id: ai-video-director-alpha
+  disabled: false
+  config:
+    projectRoot: 'C:/path/to/empty-director-probe'
+    probe: true
+    renderTools:
+      - avd_probe_render

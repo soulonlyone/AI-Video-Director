@@ -1,6 +1,6 @@
 # AI Video Director Skill
 
-> **V1.1 Alpha 1 development branch:** [DeepSeek Harness native plugin and integration probe](plugins/deepseek-harness/README.md). Experimental; tested with a mock host only. V1.0 release artifacts remain unchanged.
+> **V1.1 Alpha 1.1 development branch:** [DeepSeek Harness managed bundle and contract test](plugins/deepseek-harness/README.md) · [Bundle tarball](dist/ai-video-director-dsh-1.1.0-alpha.1.1.tgz). Alpha 1 passed real overlay tests on DSH 0.4.0-rc.1; managed bundle regression on an actual host is pending. V1.0 release artifacts remain unchanged.
 
 **V1.0 · Engine-agnostic AI video direction for agentic workflows**
 

@@ -1,5 +1,13 @@
 # 更新记录 / Changelog
 
+## V1.1 Alpha 1.1 — DSH bundle 分发与测试修订（2026-12-29）
+
+- 增加标准 `dsh.bundle.patch` 清单，`engines.dsh` 精确锁定已实测的 `0.4.0-rc.1`；安装默认禁用。
+- 自包含 npm tarball，原样打包 V1.0 references；不要求复制整个仓库到运行环境。
+- 原 Alpha 1 `index.mjs`、`core.mjs` 与核心单元测试不变。
+- 真实 Alpha 1 overlay 证据：8 场景、26 次工具调用、34 次脚本模型请求、7 次 guard 拒绝、3 次探针放行；新 bundle 的真实 DSH 安装与回归仍待验证。
+- 增加离线打包测试、安全的独立 profile 实机契约测试和不兼容版本负向对照。详见插件 README。
+
 ## V1.0 · 2026-12-25
 
 - 首次发布跨 Agent 的视频导演 Skill：12个专业模块、189条原子规则、64个规则簇，以及媒介参考和项目状态模板。

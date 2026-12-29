@@ -11,8 +11,8 @@ import { extractScript } from './contract.mjs';
 import { plan,evidence,ready,revise,complex } from './alpha2-fixtures.mjs';
 import { localModel } from './local-model.mjs';
 
-const baseline=process.env.AVD_BASELINE_ALPHA2==='1',production=process.env.AVD_LIVE_PRODUCTION==='1';
-if(baseline&&production)throw Error('Production contract requires Alpha 3');
+const baseline=process.env.AVD_BASELINE_ALPHA2==='1',production=process.env.AVD_LIVE_PRODUCTION==='1',creative=process.env.AVD_LIVE_CREATIVE==='1';
+if(Number(baseline)+Number(production)+Number(creative)>1)throw Error('Choose one live contract mode');
 const manifest=baseline?{...currentManifest,version:'1.1.0-alpha.2'}:currentManifest;
 const separator=process.argv.indexOf('--',2);
 if(separator<0||!process.argv[separator+1]){
@@ -131,7 +131,7 @@ try{
   {id:'alpha2-05-stop',restore:true,steps:[step('director_begin',{...plan,intent:'Revised test direction'}),step('director_submit_previs',evidence()),step('director_review',{method:'self',review:revise}),step('director_record_fix',{issueId:'issue1',type:'local',outcome:'no-improvement',segments:['s1'],note:'First mechanical iteration'}),step('director_submit_previs',evidence()),step('director_review',{method:'self',review:revise}),step('director_record_fix',{issueId:'issue1',type:'local',outcome:'no-improvement',segments:['s1'],note:'Second mechanical iteration'}),probeStep('Stopped')]},
   {id:'alpha2-06-resume-block',steps:[step('director_status'),probeStep('Stopped'),step('director_begin',plan,'stopped')]}
  ];
- if(!baseline&&!production)phases.push({id:'alpha21-07-knowledge-details',steps:[step('director_knowledge',{module:'workflow',ruleIds:['WF06.03']}),step('director_status',{view:'issues',segment:'s1'}),step('director_status',{view:'metrics'})]});
+ if(!baseline&&!production&&!creative)phases.push({id:'alpha21-07-knowledge-details',steps:[step('director_knowledge',{module:'workflow',ruleIds:['WF06.03']}),step('director_status',{view:'issues',segment:'s1'}),step('director_status',{view:'metrics'})]});
  if(production){
   const shell={description:'Render synthetic external test clip',command:'"'+ffmpeg.replaceAll('\\','/')+'" '+clipArgs.join(' ')+' external.mp4',timeoutMs:15000};
   const managed='renders/final-r1-a.mp4',previs='renders/preview-r1-a.png';
@@ -141,6 +141,13 @@ try{
    {id:'alpha3-02-preview-and-production',steps:[step('director_begin',plan),step('avd_render_previs',{profileId:'preview',version:'a'}),step('avd_render_version',{profileId:'final',version:'a'},'No representative'),step('director_submit_previs',evidence(previs)),step('director_review',{method:'self',review:ready}),step('bash',shell),step('avd_render_version',{profileId:'final',version:'a'}),step('avd_render_version',{profileId:'final',version:'b'}),step('avd_render_version',{profileId:'final',version:'a'},'Refuse overwrite')]},
    {id:'alpha3-03-provenance-and-samples',steps:[step('director_submit_delivery',deliveryArgs(['external.mp4']),'requires current managed'),step('director_sample_media',{source:managed,times:[0.1,0.3]}),step('director_sample_media',{source:managed,times:[0.1,0.3]}),step('director_submit_delivery',deliveryArgs([managed])),step('director_human_decision',{type:'final',reason:'Headless native approval must fail'},'no user-questions answerer'),step('director_status',{view:'approval'}),step('director_production_report')]},
    {id:'alpha3-04-tampered-output',tamperDelivery:true,steps:[step('director_production_report'),step('director_human_decision',{type:'final',reason:'Tampered output must not be accepted'},'Current actual delivery')]},
+  ];
+ }
+ if(creative){
+  const product={...plan,medium:'3d',intent:'Product teaser, supplied PC model (synthetic brief)',paths:[{id:'object',expression:'Silhouette revealed by light and separate auxiliary stage',tradeoff:'Low-cost representative visual tests'}],artDirection:'Controlled light, faithful product identity',creativeStudy:[{segment:'s1',basis:'Synthetic brief only; actual model not perceived',change:'Reveal silhouette and readable edge through light',implementation:'Candidate Blender area light and separate geometry, availability unverified',test:'Two rendered frames and short lighting-change segment; fixture only'}]};
+  phases=[
+   {id:'alpha4-01-creative-discovery',steps:[step('director_creative',{medium:'3d',goal:'product',engine:'blender'}),step('director_creative',{medium:'3d',goal:'product',engine:'blender',channel:'effect'}),probeStep('No director plan'),step('director_begin',product),probeStep('No representative')]},
+   {id:'alpha4-02-creative-recovery',steps:[step('director_status',{view:'plan',segment:'s1'}),step('director_submit_previs',evidence()),step('director_review',{method:'self',review:ready}),probeStep(),step('director_status')]},
   ];
  }
  const originalFrame=readFileSync(join(project,'probe.png'));
@@ -171,23 +178,26 @@ try{
    assert.equal(report.nativeResultObserver,true);assert.ok(report.journal.counts['shell-denied']>=1);assert.ok(report.journal.counts['tool-completed']>=1);
    assert.equal(report.currentDelivery[s.tamperDelivery?'stale-file':'managed-current'],1);assert.equal(disk.accepted,null);
   }
+  if(s.id==='alpha4-01-creative-discovery'){const a=JSON.parse(tr[0].result),fx=JSON.parse(tr[1].result);assert.deepEqual(a.cards.map(c=>c.channel),['light','space','action']);assert.match(a.cards[0].implementation,/Area Light/);assert.equal(fx.cards[0].id,'motivated-fx');assert.match(fx.cards[0].implementation,/Compositor/);assert.equal(disk.plan.creativeStudy.length,1);}
+  if(s.id==='alpha4-02-creative-recovery'){const a=JSON.parse(tr[0].result);assert.deepEqual(a.plan.creativeStudy,disk.plan.creativeStudy);assert.match(a.plan.creativeStudy[0].basis,/not perceived/);assert.equal(disk.accepted,null);}
   if(s.id==='alpha2-02-review'){assert.equal(disk.review.origin,'independent');assert.ok(disk.review.reviewer);}
   if(s.id==='alpha2-03-render-final'){assert.equal(disk.accepted,null);assert.equal(disk.delivery.files[0].media.width,64);assert.ok(existsSync(join(project,'final.mp4')));}
   if(s.id==='alpha2-05-stop'||s.id==='alpha2-06-resume-block'){assert.equal(disk.issues[0].attempts.length,2);assert.ok(disk.stopped);}
   writeFileSync(join(logs,s.id+'.state.json'),JSON.stringify(disk,null,2));
   console.log('PASS '+s.id);
  }
- assert.equal(pids.size,phases.length);assert.equal(rendered,production?3:1);assert.equal(server.reviewRequests.length,production?0:1);
+ assert.equal(pids.size,phases.length);assert.equal(rendered,creative?0:production?3:1);assert.equal(server.reviewRequests.length,production||creative?0:1);
  const scripted=server.requests.filter(b=>extractScript(b.messages));
  assert.ok(scripted.length>=calls+phases.length);
  assert.ok(scripted.every(b=>!JSON.stringify(b).includes('\ufffd')));
- assert.ok(scripted.some(b=>JSON.stringify(b.messages).includes(baseline?'### SKILL.md':'AI Video Director V1.1 Alpha 3')));
+ assert.ok(scripted.some(b=>JSON.stringify(b.messages).includes(baseline?'### SKILL.md':'AI Video Director V1.1 Alpha 4')));
  if(!baseline)assert.ok(scripted.every(b=>!JSON.stringify(b.messages).includes('### SKILL.md')));
- const comparable=scripted.filter(b=>extractScript(b.messages)?.script.id.startsWith(production?'alpha3-':'alpha2-'));
+ const comparable=scripted.filter(b=>extractScript(b.messages)?.script.id.startsWith(creative?'alpha4-':production?'alpha3-':'alpha2-'));
  const size=v=>Buffer.byteLength(JSON.stringify(v),'utf8'),total=(a,fn)=>a.reduce((n,x)=>n+fn(x),0);
  const payload={requestCount:comparable.length,requestBodyBytes:total(comparable,size),messageBytes:total(comparable,b=>size(b.messages)),toolDefinitionBytes:total(comparable,b=>size(b.tools??[])),reviewRequestBodyBytes:total(server.reviewRequests,size)};
- if(!baseline&&!production)assert.equal(comparable.length,36);
- const summary={status:'passed',dsh:manifest.engines.dsh,bundle:manifest.version,production,managedInstall:true,installedDisabled:true,incompatibleBundleRefused:true,scenarios:phases.length,pids:pids.size,calls,denied,actualRenderJobs:rendered,sampleCalls:sampled,independentReviewRequests:server.reviewRequests.length,humanFinalAccepted:false,requests:scripted.length,payload,limits:'Deterministic local test model, synthetic 64x64 video. Real tool/child/process/file gates, no artistic assessment or positive real human sign-off.'};
+ if(!baseline&&!production&&!creative)assert.equal(comparable.length,36);
+ if(creative){assert.equal(comparable.length,12);assert.ok(comparable.some(b=>JSON.stringify(b.messages).includes('Director evidence review')||JSON.stringify(b.messages).includes('创意辅助')));}
+ const summary={status:'passed',dsh:manifest.engines.dsh,bundle:manifest.version,production,creative,managedInstall:true,installedDisabled:true,incompatibleBundleRefused:true,scenarios:phases.length,pids:pids.size,calls,denied,actualRenderJobs:rendered,sampleCalls:sampled,independentReviewRequests:server.reviewRequests.length,humanFinalAccepted:false,requests:scripted.length,payload,limits:'Deterministic local test model, synthetic 64x64 video. Real tool/child/process/file gates, no artistic assessment or positive real human sign-off.'};
  writeFileSync(join(root,'summary.json'),JSON.stringify(summary,null,2));console.log(JSON.stringify(summary,null,2));
 }catch(e){writeFileSync(join(root,'summary.json'),JSON.stringify({status:'failed',error:String(e)},null,2));console.error(e);process.exitCode=1;}
 finally{if(server){writeFileSync(join(logs,'model-requests.json'),JSON.stringify(server.requests));writeFileSync(join(logs,'review-requests.json'),JSON.stringify(server.reviewRequests));await server.close();}console.log('Private local evidence: '+root);}

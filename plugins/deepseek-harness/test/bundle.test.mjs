@@ -22,7 +22,7 @@ test('packed npm artifact installs offline, includes exact references and delega
  npm(['install','--ignore-scripts','--offline','--no-audit','--no-fund','--no-package-lock',out.file],{cwd:project});
  const installed=join(project,'node_modules',manifest.name);
  const pkg=JSON.parse(readFileSync(join(installed,'package.json'),'utf8'));assert.equal(pkg.engines.dsh,'0.4.0-rc.1');
- for(const f of ['alpha2-core.mjs','alpha3-entry.mjs','alpha3-production.mjs','alpha21-context.mjs','bundle-entry.mjs','cordis.patch.yml']) assert.deepEqual(readFileSync(join(installed,f)),readFileSync(join(packageRoot,f)));
+ for(const f of ['alpha2-core.mjs','alpha3-entry.mjs','alpha3-production.mjs','alpha4-creative.mjs','alpha4-catalog.mjs','alpha21-context.mjs','bundle-entry.mjs','cordis.patch.yml','creative-benchmark.md']) assert.deepEqual(readFileSync(join(installed,f)),readFileSync(join(packageRoot,f)));
  for(const f of readdirSync(join(knowledgeRoot,'references'))) assert.deepEqual(readFileSync(join(installed,'knowledge','references',f)),readFileSync(join(knowledgeRoot,'references',f)));
  assert.ok(out.files.every(f=>!f.startsWith('test/')&&!f.startsWith('scripts/')&&!f.includes('.director/')));
  const bundle=await import(pathToFileURL(join(installed,pkg.main)).href);
@@ -31,11 +31,11 @@ test('packed npm artifact installs offline, includes exact references and delega
  const tools=new Map();let guard,section;const agent={id:'root'};
  const ctx={tools:{register(x){tools.set(x.name,x)},guard(x){guard=x}},systemPrompt:{section(x){section=x}},userQuestions:{ask(){throw Error('mock no human');}},subagents:{rootOf:()=>agent}};
  bundle.apply(ctx,{projectRoot:project,probe:true,renderTools:['avd_probe_render']});
- const exec={agent,signal:new AbortController().signal};assert.equal(tools.size,11);assert.match(guard({name:'avd_probe_render',...exec}),/Director gate/);
+ const exec={agent,signal:new AbortController().signal};assert.equal(tools.size,12);assert.match(guard({name:'avd_probe_render',...exec}),/Director gate/);
  const summary=await tools.get('director_status').execute({});assert.equal(summary.phase,'setup');assert.equal(summary.state,undefined);
  const status=await tools.get('director_status').execute({view:'full'});
  const f=status.selectedModules[0];assert.equal(f.sha256,createHash('sha256').update(readFileSync(join(knowledgeRoot,f.path))).digest('hex'));
- assert.match(section.text(),/director_knowledge/);assert.doesNotMatch(section.text(),/### SKILL.md/);
+ assert.match(section.text(),/director_knowledge/);assert.match(section.text(),/director_creative/);assert.doesNotMatch(section.text(),/### SKILL.md/);
  const module=await tools.get('director_knowledge').execute({module:'core'});assert.equal(module.content,readFileSync(join(knowledgeRoot,'references/01-director-core.md'),'utf8'));
  await tools.get('director_begin').execute(plan,exec);
  assert.match(guard({name:'avd_probe_render',...exec}),/Director gate/);

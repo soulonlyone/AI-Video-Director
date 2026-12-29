@@ -89,7 +89,7 @@ export function selectStatus(status,{view='summary',segment}={}){
  if(view==='summary')return compactStatus(status);
  if(view==='full')return status;
  const scope={phase:status.phase,revision:s.revision,...(segment?{segment}:{})};
- if(view==='plan')return {...scope,plan:s.plan&&segment?{...s.plan,segments:s.plan.segments.filter(x=>x.id===segment),risks:s.plan.risks.filter(x=>x.segment===segment)}:s.plan};
+ if(view==='plan')return {...scope,plan:s.plan&&segment?{...s.plan,segments:s.plan.segments.filter(x=>x.id===segment),risks:s.plan.risks.filter(x=>x.segment===segment),...(s.plan.creativeStudy?{creativeStudy:s.plan.creativeStudy.filter(x=>x.segment===segment)}:{})}:s.plan};
  if(view==='evidence')return {...scope,evidence:s.evidence.filter(x=>!segment||x.segment===segment),review:s.review,preApproval:s.preApproval};
  if(view==='issues')return {...scope,issues:s.issues.filter(x=>!segment||x.segment===segment||x.segment==='project'),coreRebuilds:s.coreRebuilds,coreBudget:s.coreBudget,stopped:s.stopped};
  return {...scope,delivery:s.delivery,accepted:s.accepted,outputHistory:s.outputHistory};

@@ -1,6 +1,6 @@
 # AI Video Director Skill
 
-> **V1.1 Alpha 3 development branch:** [DeepSeek Harness production runtime](plugins/deepseek-harness/README.md) · [Bundle tarball](dist/ai-video-director-dsh-1.1.0-alpha.3.tgz). Versioned render profiles, explicit terminal signature guards, actual frame sampling, delivery provenance and local diagnostics; retains compact Alpha 2.1 context, with native routine approval bodies capped at 100 Unicode characters. DSH 0.4.0-rc.1 contracts passed; real artistic quality remains unvalidated.
+> **V1.1 Alpha 4 development branch:** [DSH creative assistance and production runtime](plugins/deepseek-harness/README.md) · [Bundle tarball](dist/ai-video-director-dsh-1.1.0-alpha.4.tgz). Original craft options mapped to media, goals and tool families, evidence-based creative review, and existing Alpha 3 gates and short approvals. No fixed artistic template or additional approval gate; real creative quality awaits human A/B testing.
 
 **V1.0 · Engine-agnostic AI video direction for agentic workflows**
 

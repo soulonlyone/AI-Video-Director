@@ -40,11 +40,16 @@ function normalizePlan(a,sourceResolver){
  uniq(segments.map(s=>s.id),'segment');
  const risks=list(a.risks,'risks',0,64).map(r=>({id:id(r.id),segment:id(r.segment),kind:one(r.kind,['frame','clip','audio'],'evidence kind'),question:text(r.question,'risk question')}));
  uniq(risks.map(r=>r.id),'risk');for(const r of risks)if(!segments.some(s=>s.id===r.segment))throw Error('Risk references unknown segment');
+ const study=a.creativeStudy===undefined?undefined:list(a.creativeStudy,'creative study',0,3).map(x=>{
+  const segment=id(x.segment);if(!segments.some(s=>s.id===segment))throw Error('Creative study references unknown segment');
+  return {segment,basis:text(x.basis,'observed basis and limits',400),change:text(x.change,'visible change and purpose',400),implementation:text(x.implementation,'specific feasible implementation and capability limits',400),test:text(x.test,'cheap evidence test and criterion',300)};
+ });
+ if(study)uniq(study.map(x=>x.segment),'creative study segment');
  const files=list(a.sourceFiles??[],'source files',0,40).map(p=>sourceResolver(p));uniq(files.map(f=>f.path),'source path');
  return {medium,mode,complexity,complexityReason:text(a.complexityReason,'exploration scope'),intent:text(a.intent,'intent'),constraints:text(a.constraints,'locked content'),
    scriptBasis:text(a.scriptBasis,'source/script basis'),sourceFiles:files,paths,selected,selectionReason:text(a.selectionReason,'selection reason'),
    artDirection:text(a.artDirection,'visual direction'),soundDirection:text(a.soundDirection,'sound direction'),segments,risks,
-   humanCheckpoint:a.humanCheckpoint===true?text(a.checkpointReason,'human checkpoint reason'):null};
+   humanCheckpoint:a.humanCheckpoint===true?text(a.checkpointReason,'human checkpoint reason'):null,...(study?.length?{creativeStudy:study}:{})};
 }
 function validateStored(s){
  if(!s||s.schema!==2||!Number.isInteger(s.revision)||s.revision<0||!Array.isArray(s.evidence)||!Array.isArray(s.issues)||!Array.isArray(s.history)||!Array.isArray(s.outputHistory)||!Number.isInteger(s.coreRebuilds)||s.coreRebuilds<0||!Number.isInteger(s.coreBudget)||s.coreBudget<2)throw Error('Invalid Alpha 2 state');
@@ -53,6 +58,7 @@ function validateStored(s){
   for(const k of ['paths','segments','risks','sourceFiles'])if(!Array.isArray(p[k]))throw Error('Corrupt plan');
   if(!Object.hasOwn(MEDIA,p.medium)||!MODES.includes(p.mode)||!['complex','simple'].includes(p.complexity)||!p.segments.length||!p.paths.some(x=>x.id===p.selected))throw Error('Corrupt plan');
   for(const f of [...p.sourceFiles,...s.evidence,...(s.delivery?.files??[])])if(typeof f.path!=='string'||!TYPES.includes(f.kind)||! /^[a-f0-9]{64}$/.test(f.sha256))throw Error('Corrupt stored evidence');
+  if(p.creativeStudy!==undefined&&(!Array.isArray(p.creativeStudy)||p.creativeStudy.length>3||p.creativeStudy.some(x=>!p.segments.some(g=>g.id===x.segment)||['basis','change','implementation','test'].some(k=>typeof x[k]!=='string'||!x[k].trim()||x[k].length>(k==='test'?300:400)))||new Set(p.creativeStudy.map(x=>x.segment)).size!==p.creativeStudy.length))throw Error('Corrupt creative study');
   for(const r of s.evidence)if(!Array.isArray(r.riskIds)||typeof r.segment!=='string')throw Error('Corrupt evidence scope');
  }else if(s.revision!==0||s.evidence.length||s.review||s.delivery||s.accepted)throw Error('Unexpected state without plan');
  for(const i of s.issues)if(typeof i.id!=='string'||!Array.isArray(i.attempts)||!Number.isInteger(i.localBudget)||i.localBudget<3||!Number.isInteger(i.noImproveBudget)||i.noImproveBudget<2)throw Error('Corrupt issue');
@@ -353,7 +359,7 @@ export function createDirector(config){
  }
  modules(read());return {root,status,gate,section,begin,submit,putReview,fix,delivery,approvalRequest,applyHuman,render,renderVersion,formalGate,productionSummary,saveApprovalReport,readApprovalReport,
   sampleFrames:(a,signal)=>extractFrames({root,source:a.source,inspect,ffmpegPath:config.ffmpegPath,times:a.times,signal}),
-  changeRequest:a=>{const s=read();checkMutable(s);const next=planInput(a);if(!s.plan||!protectedChange(s.plan,next))throw Error('No protected change; use director_begin');return {revision:s.revision,stamp:stateFingerprint(s),nextHash:hashObject(next),detail:{before:s.plan.constraints,after:next.constraints,sourceBefore:s.plan.sourceFiles,sourceAfter:next.sourceFiles,modeBefore:s.plan.mode,modeAfter:next.mode,creativeBefore:{intent:s.plan.intent,artDirection:s.plan.artDirection,selected:s.plan.paths.find(p=>p.id===s.plan.selected)},creativeAfter:{intent:next.intent,artDirection:next.artDirection,selected:next.paths.find(p=>p.id===next.selected)},checkpointBefore:s.plan.humanCheckpoint,checkpointAfter:next.humanCheckpoint,scriptBefore:s.plan.scriptBasis,scriptAfter:next.scriptBasis}};},
+  changeRequest:a=>{const s=read();checkMutable(s);const next=planInput(a);if(!s.plan||!protectedChange(s.plan,next))throw Error('No protected change; use director_begin');return {revision:s.revision,stamp:stateFingerprint(s),nextHash:hashObject(next),detail:{before:s.plan.constraints,after:next.constraints,sourceBefore:s.plan.sourceFiles,sourceAfter:next.sourceFiles,modeBefore:s.plan.mode,modeAfter:next.mode,creativeBefore:{intent:s.plan.intent,artDirection:s.plan.artDirection,selected:s.plan.paths.find(p=>p.id===s.plan.selected),...(s.plan.creativeStudy?{creativeStudy:s.plan.creativeStudy}:{})},creativeAfter:{intent:next.intent,artDirection:next.artDirection,selected:next.paths.find(p=>p.id===next.selected),...(next.creativeStudy?{creativeStudy:next.creativeStudy}:{})},checkpointBefore:s.plan.humanCheckpoint,checkpointAfter:next.humanCheckpoint,scriptBefore:s.plan.scriptBasis,scriptAfter:next.scriptBasis}};},
   reviewRequest:()=>{const s=read();checkMutable(s);if(s.review?.binding===targetFingerprint(s)&&s.review.origin==='independent')throw Error('Already completed independent review for this evidence');if(needs(s).length)throw Error(needs(s).join('; '));return {binding:targetFingerprint(s),plan:s.plan,evidence:s.evidence,issues:s.issues.filter(i=>i.open)};},
   jobIds:[...jobs.keys()],formalProfileIds:formalProfiles.map(p=>p.id),previewProfileIds:previewProfiles.map(p=>p.id),canSample:typeof config.ffmpegPath==='string'&&!!config.ffmpegPath.trim(),guardedTools:[...guarded],probe};
 }

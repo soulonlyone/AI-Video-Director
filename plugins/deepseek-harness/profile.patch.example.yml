@@ -3,6 +3,8 @@
 - id: ai-video-director-alpha
   disabled: false
   config:
+    # Adaptive craft support: off / light / adaptive / guided. No additional approval.
+    creativeAssist: adaptive
     projectRoot: 'C:/path/to/empty-director-probe'
     probe: true
     # Production: remove probe, configure exact renderTools or fixed renderJobs.

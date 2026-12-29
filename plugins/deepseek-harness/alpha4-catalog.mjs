@@ -1,0 +1,34 @@
+// Original, descriptive craft examples. These are options, never requirements or copied shots.
+// Each card answers: when, visible transformation, implementation family, failure, cheap proof.
+const card=(id,title,media,goals,channel,use,scene,avoid,test,cap)=>({id,title,media,goals,channel,use,scene,avoid,test,cap});
+export const cards=[
+ card('light-reveal','光影揭示',['3d','live','generated'],['product','suspense','mood'],'light','轮廓或材料比运动本身重要','固定机位：暗处仅有轮廓，一条反射扫过侧板，接口获得短暂高光，最后整机进入可读光区。','把灯光当闪烁装饰；黑到看不清主体。','同机位三帧+短光变；检查反射与辨识','light'),
+ card('occlusion','遮挡与揭示',['3d','live','mg','generated'],['product','suspense','transition'],'space','需要隐藏信息再揭露','前景薄板从画面边缘打开视线，主体从局部变完整；用遮挡的边缘接下一镜。','无缘由穿模；遮挡不提供新信息。','用低模验证真实遮挡关系和切点','space'),
+ card('object-action','主体/环境协作',['3d','mg','generated','live'],['product','explain','energy'],'action','物体结构或用途可成为动作','被授权的辅助支架升起托住主体，主体停稳，环境改变位置使关键部件获得视线；不是让整机无理由翻滚。','篡改产品功能或结构，附加物抢主角。','灰模起/中/止三姿态+接触点','objects'),
+ card('macro-focus','微距与焦点接力',['3d','live','generated'],['product','mood','explain'],'cinema','细节可承接全貌','近处表面纹理清晰，焦点转向远处真实接口；下镜由接口形态切至整体。','模糊主体信息、故意夸大微观结构。','同一构图两焦点样张；检查焦点落点','camera'),
+ card('stage-architecture','空间装置与尺度',['3d','live','generated'],['product','mood','suspense'],'space','需要建立形体、尺度和品牌气质','自建非产品几何体形成光廊或影墙；主机经过其投影边缘，环境留出主机轮廓。','添加无意义科幻粒子，或误当产品自带功能。','做低模空间样张并验证留白和尺度','objects'),
+ card('material-response','材质响应',['3d','live','generated','mg'],['product','mood','explain'],'light','材料、纹理和表面信息是亮点','改变入射光方向让同一表面先呈轮廓、后呈质感；真实材质不变。','凭空改材质或用滤镜盖过纹理。','同机位光向对照两帧','material'),
+ card('match-cut','形态/运动匹配剪辑',['3d','mg','live','generated'],['transition','product','energy','explain'],'edit','两个镜头具有可借用的形状或方向','以圆形风扇轮廓匹配下一段抽象圆形示意；保持运动方向，下一幕提供新的可理解信息。','仅靠转场插件掩盖内容断裂。','相邻两镜并排+切点前后短段','edit'),
+ card('parallax','有动机的视差',['3d','live','generated'],['product','mood','suspense'],'cinema','前中后景关系需要被读出','近处几何边缘快速掠过，主体稳定，远景缓慢变化，露出先前看不到的侧面。','只有滑动背景，主体没有新的信息。','灰模首尾构图与短位移','camera'),
+ card('visual-metaphor','物体隐喻',['mg','3d','live','generated'],['explain','contrast','suspense'],'action','抽象概念可由具体关系表达','为“积累”使用实体积木逐步压缩有限空间，失去余量才产生后果；旁白不必重说积木。','隐喻对应不清、虚构事实。','静帧：不听旁白也能辨明物体关系','objects'),
+ card('cause-effect','行为因果链',['mg','3d','live','generated'],['explain','contrast','energy'],'action','过程或变化需要理解','先展示物体阻塞，再让一个动作解决阻塞，最后展示结果如何改变下一物体行为。','把所有元素同时飞入；先果后因。','三个关键姿态+最短因果动作段','objects'),
+ card('visual-contrast','对照与空间并置',['mg','3d','live','generated'],['contrast','explain'],'composition','比较前后、两种处境或真实数值','同一构图和尺度展示变化前后，改变必要因素，留出证据；数据可直接标注。','颜色代替因果、不同尺度误导。','核实两侧条件、数据与可读性','graphics'),
+ card('editorial-type','编辑式文字排版',['mg','live','generated','3d'],['explain','contrast','transition'],'composition','文字、数字或证据本身最有效','局部证据上出现必要短标签，文字与空间层级协同；需要直接图表时直接图表。','每句旁白变一张标题卡；为反PPT拒绝图表。','字级/阅读时间与事实准确性','graphics'),
+ card('graphic-morph','同构变形',['mg','3d','generated'],['transition','explain','energy'],'action','两个概念共享形态或拓扑','一个有意义的几何结构在保持身份时重新排列成下段对象，过渡解释关系。','仅形变炫技，丢失对象身份。','四姿态对照+简短变形片段','objects'),
+ card('kinetic-layout','空间层级运动',['mg','3d','generated'],['explain','energy','transition'],'composition','需要逐步组织阅读顺序','主体完成关键动作后，相关元素沿因果关系接力，次级元素静止让位，最后有停顿。','所有图形同一缓动、同速进出。','时间轴首中尾与停顿','graphics'),
+ card('human-observation','以行为组织实拍',['live','generated','3d'],['mood','explain','contrast'],'action','人或物的真实行为比旁白有意义','用手的准备、动作和反应表现一件事；避免将无关库存镜头硬拼成故事。','挑选无关素材、虚假演示。','每镜能指出实际行为与事实边界','edit'),
+ card('scene-evolution','场景时间演化',['generated','3d','mg','live'],['suspense','mood','explain'],'space','跨段共享一个可识别环境','环境状态随内容演化，保留同一主体标记和空间轴线；新信息改变已有场景。','段落间换皮不换意义，生成身份漂移。','首尾关键帧对照位置、身份和光向','space'),
+ card('sound-bridge','声音接力与留白',['3d','mg','generated','live'],['transition','mood','energy','suspense'],'sound','切点或揭示需要声音引导','上一镜的实际环境声延伸至下一镜，重要揭示前留出安静；有授权时采用克制声效。','每个运动配提示音，声效抢旁白。','播放接缝与关键停顿；无听觉则标未验','sound'),
+ card('motivated-fx','有动机的合成效果',['3d','mg','generated','live'],['product','energy','suspense'],'effect','光、物体或信息有理由产生效果','真实高光经过边缘时才产生短暂光晕，随后归零；或以受控遮罩揭示被遮挡的信息。','全片辉光、故障线、粒子当科技捷径。','开启/关闭效果对照，检查主体可读性','composite'),
+ card('stillness','静止与运动反差',['3d','mg','live','generated'],['mood','suspense','product','contrast'],'edit','需要克制、高端或强调某个动作','保留稳重静态英雄镜，前一镜的局部运动结束后有明确停顿，让主体被看清。','所有镜头必须复杂，反而无重心。','检查停留时长与观看时真正读出的新信息','edit'),
+ card('practical-reveal','真实实物交互',['live','3d','generated'],['product','explain','mood'],'action','实际产品操作可展示功能','只展示经核实的真实操作，例如手接近现有按钮并在真实反馈出现时切近；不虚构亮灯或功能。','为画面精彩添加未验证功能。','核对真实功能、操作和素材授权','objects'),
+];
+// Tool-family mapping: commands intentionally absent. Engine choice is not capability verification.
+export const adapters={
+ generic:{light:'用现有工具控制光源、阴影或可见遮罩；先验证素材是否允许重照明。',space:'用真实前景、背景或空间层级；查遮挡/深度能力。',objects:'检查是否能独立控制对象、变形与关键姿态；辅助元素需授权。',camera:'核实相机/裁切/焦点控制；2D裁切不能冒称物理景深。',material:'核实真实材质、图层或重照明能力。',edit:'确认剪辑、关键帧、停帧和转场控制。',graphics:'核实可编辑排版、标签与形状图层。',sound:'确认音轨可编辑、可试听及素材授权。',composite:'确认遮罩/合成节点或透明图层可用。'},
+ blender:{light:'先检查现有灯/材质，用副本动画 Area Light 的位置、能量（light.data.energy）或尺寸；用灰模看反射。',space:'新建独立 collection 的辅助几何；用 Empty、可见遮挡和层次构图，不修改原机箱。',objects:'先枚举对象、层级、原点和真实结构；授权内新建 mesh/curve、独立父级与 keyframe_insert；检查 bpy.data.objects 的类型、尺寸、层级，别猜部件。',camera:'检查镜头 focal length、clip range；用实际对焦 Empty、DOF focus_object、遮挡关系和关键帧。',material:'保持真实产品材质；测试 Shader Nodes 的粗糙度/反射、灯光变化；未经授权不改原材质。',edit:'使用不同实际相机/marker 或 VSE/后期完成匹配剪辑；验证镜头轴线和时长。',graphics:'Text/Curve/Mesh 或后期标签，固定可读层级和准确内容。',sound:'VSE 或外部音频工作流保留原音；可试听时查接缝及授权。',composite:'Compositor 节点、遮罩、渲染通道；有动机才使用 Glare 等，保存无效果版对照。'},
+ remotion:{light:'SVG/CSS 渐变、遮罩及图层实现平面光变；不声称物理光照。',space:'分离前中后景，以容器、clipPath、transform 建立遮挡；如需真3D先核实 Three.js。',objects:'用独立组件与 SVG 路径、frame 驱动姿态；动作体现对象关系。',camera:'通过组级 transform/裁切表达观察变化；非真实3D不伪称景深。',material:'使用实际纹理/图片、渐变和遮罩；先核对素材效果。',edit:'Sequence/TransitionSeries 或显式时间线，匹配形态和切点。',graphics:'组件化可编辑文字、图形与布局；按实际帧检验排版。',sound:'现有 audio 素材分轨、剪切和音量曲线；有授权才加入。',composite:'CSS/SVG mask 与叠层；效果必须有信息动机。'},
+ web:{light:'CSS/SVG/Canvas 或已有 WebGL 光照能力；验证浏览器实际实现。',space:'图层、遮罩；真实3D依赖可用场景引擎。',objects:'独立 DOM/SVG/Canvas 对象或现有 3D mesh 的时间驱动状态。',camera:'裁切、组变换；仅在实际 3D 引擎中使用真实相机和焦点。',material:'核实纹理/着色器或渐变图层。',edit:'显式时间线和匹配切点；保证确定性渲染。',graphics:'可编辑文本、SVG/Canvas 图形，按输出尺寸检验。',sound:'现有音频时间线，核实声音支持和授权。',composite:'透明图层、遮罩、滤镜或 WebGL pass；检查实际画面。'},
+ generated:{light:'为代表首/尾关键帧描述同一主体的具体光向、反射和揭示；核实模型控制能力。',space:'使用授权参考图与统一场景锚点；核实前后帧身份。',objects:'描述实际动作及起止姿态，支持参考图时锁定主体；不能锁定则缩短镜头或另合成。',camera:'描述观察位置、焦点与揭示对象；不承诺生成模型能精确遵守镜头参数。',material:'用真实参考素材固定纹理/颜色，检查生成是否变造产品。',edit:'分镜生成后外部剪辑，比较切点帧与一致性。',graphics:'必要的准确文本/数字用后期可控排版，不依赖模型生成文字。',sound:'确认配音、音乐、听觉及授权的实际工具；不要臆测生成音频能力。',composite:'生成元素单独合成或用可控遮罩；检验身份和边界。'},
+ live:{light:'真实实拍可用补光/遮布/反光板；已有库存素材不能假装重照明。',space:'安排真实前景或已有镜头的遮挡构图；检查素材使用权。',objects:'实拍调度真实行为/道具；库存只采用已有动作，缺失时说明。',camera:'实际可拍时选构图、对焦、机位；现有素材只在可行时裁切。',material:'真实光线/细节镜头，后期不得误导产品材质。',edit:'检索可连接的动作、空间方向、图形和声音；剪接验证。',graphics:'后期标签或真实证据卡；保留来源与准确性。',sound:'保留原声，授权音轨、声桥及混音；实际试听。',composite:'可用后期跟踪、遮罩、合成；保留真实主体，拒绝硬融。'},
+};

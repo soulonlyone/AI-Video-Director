@@ -4,6 +4,7 @@
 - id: ai-video-director-alpha
   disabled: false
   config:
+    creativeAssist: adaptive # off / light / adaptive / guided
     projectRoot: 'C:/path/to/project'
     ffprobePath: 'C:/path/to/ffprobe.exe'
     ffmpegPath: 'C:/path/to/ffmpeg.exe'

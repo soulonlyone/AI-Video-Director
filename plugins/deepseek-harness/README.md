@@ -1,16 +1,29 @@
-# AI Video Director × DeepSeek Harness — V1.1 Alpha 3
+# AI Video Director × DeepSeek Harness — V1.1 Alpha 4
 
-实验性 DSH 原生执行层。本次面向实际制作：可版本化的固定渲染配置、显式终端签名纳管、真实抽帧证据及本地生产复盘。保留 Alpha 2.1 的低开销上下文、简明审批、原有门禁和人类终验。复用 V1.0 的 189 条导演规则，不新增艺术流派、固定风格或模板。Skill 仍是知识来源，插件负责将部分流程转为可验证状态、工具门禁和人类决策。
+实验性 DSH 原生导演辅助层。Alpha 4 面向创意质量：原创技法卡、按媒介/目的/工具检索、代表段落的创意验证与证据审阅。保留 Alpha 3 版实际生产闭环（版本化固定渲染配置、终端签名、真实静帧、诊断）。保留 Alpha 2.1 的低开销上下文、简明审批、原有门禁和人类终验。复用 V1.0 的 189 条导演规则，不新增艺术流派、固定风格或模板。Skill 仍是知识来源，插件负责将部分流程转为可验证状态、工具门禁和人类决策。
 
 ## 已验证环境
 
-- 唯一声明兼容的 DSH 版本：**0.4.0-rc.1**；Node 24+。原 Alpha 1.1 已在 Windows Desktop 独立测试环境完成受管理安装和真实机械契约；Alpha 2 / 2.1 / 3 在 Linux 的真实 DSH CLI 完成标准 managed bundle 测试。
+- 唯一声明兼容的 DSH 版本：**0.4.0-rc.1**；Node 24+。原 Alpha 1.1 已在 Windows Desktop 独立测试环境完成受管理安装和真实机械契约；Alpha 2 / 2.1 / 3 / 4 在 Linux 的真实 DSH CLI 完成标准 managed bundle 测试。
 - Alpha 2 新增真实独立子 Agent 审阅调用、实际 FFmpeg 渲染、文件验真、停止持久化、原生人类决策接口。确定性本地测试模型不代表真实导演能力。
 - 正向人类决策使用模拟问答服务做单元验证；真实 headless 契约验证无法得到人类回复时不会通过。Desktop 实际正向交互、真实视频项目和艺术质量提升仍须验证。
 
+## Alpha 4 创意辅助（默认 adaptive）
+
+**本次不增加审查门禁、人工确认次数、返工预算或通用创作风格规则。** 针对“现有3D模型只平移/特写、明明允许添加元素却没有使用”的反馈，构建的是辅助选择与实现知识，不强制使用某技法或承诺审美。原 V1.0 规则保留，知识库示例均为原创抽象示例，不复制现有广告、音乐或美术资产。
+
+- 20 张原创建议卡，覆盖揭示、空间、主体/环境交互、摄影、叙事、设计、声音、剪辑与合成；四种媒介（3D/MG/生成/实拍）× 7 种目的 × 6 个工具族（通用、Blender、Remotion、Web、生成、实拍），内部基于目的/媒介选择不同机制。每卡给出现实人类艺术实践参考（如静物摄影、舞台布光、装置艺术、编辑设计）、原创场景、适用性、反例、最低成本验证和具体工具实现入口。无需使用全部，也不设置技法数量评分。
+- `director_creative({"medium":"3d","goal":"product","engine":"blender"})` 默认输出 3 张卡（光影揭示、遮挡揭示、主体/环境协作）。可以指定 `channel:"effect"` 查合成特效，或 `channel:"cinema"` 查摄影；`ids` 支持 1–3 个明确技法 ID，允许跨媒介参考（见 `alpha4-catalog.mjs`）。每次最多4卡、4200 Unicode 字符，同一不确定性只取需要的卡。短提示仅随登记新方案返回，不在每次状态更新重复发送。系统不会自动搜索网页，也不会自动执行 Blender 或调用外部 AI。
+- 工具映射只是条件化实现知识，不会自动发现已安装版本、实际插件、模型结构或支付能力。Agent 必须先核实实际文件、对象、工具和授权；不能把技术说明当能力证据。按用户边界可建辅助模型、独立灯光或环境、合成等，不能虚构产品功能或改变锁定主体。
+- `director_begin` 可选 `creativeStudy`（最多3个不同代表段落），每项 `segment, basis, change, implementation, test`：真实观察及未证实项、具体画面变化的动机、实施方式及能力限制、低成本对比验证。它与现有计划一起持久化；`director_status(view:"plan",segment:ID)` 可恢复。它不是事实证明/授权或评分。若既有预演有效，不为补填该字段而重提交计划；新创意有实质修改时沿用原门禁与失效规则。
+- 开放式创作的规划响应如果存在未记录的复杂/产品创意、疑似纯相机动作或开放问题，可产生一个短创意提示及 2–3 个具体画面候选（启发式，不是审美判定，不因缺少技法或 study 阻塞）。现有创作者/审查者工作流的 review 提示检查实际作品中的画面变化、主体特征和动机；只有明确缺陷才建议一个局部替代与验证，使用原有预算。无感知能力依然明确未验证，静止和直接图文均可有效。执行模式不主动推翻既定创意，创意辅助不扩大权限。
+- 配置 `creativeAssist: adaptive`（默认，按任务复杂度和实际问题给候选；与模型名称无关）、`light`（每次普通检索缩至2卡）、`guided`（最多4卡，遇到未解决的创意不确定性提供较强提示）、`off`（禁用创意卡与辅助提示，保留原有门禁）。手工选择具体 ID 最多3卡。辅助不会自动调用模型、重复生成方案、增加子 Agent 或循环；不能硬控模型遵循建议。
+
+请优先尝试开放创作目的明确的代表镜头，例如：只提供合法的产品模型及预告片任务，并授权创建辅助场景；对比未启用插件/Alpha 3/Alpha 4 的实际样片，而非方案文字。测试设计见 [创意 A/B 验证](creative-benchmark.md)。模型不一定采用建议，机械测试不代表质量提升。
+
 ## 1. 独立安装
 
-下载 [Alpha 3 bundle](../../dist/ai-video-director-dsh-1.1.0-alpha.3.tgz)，或从完整仓库离线打包：
+下载 [Alpha 4 bundle](../../dist/ai-video-director-dsh-1.1.0-alpha.4.tgz)，或从完整仓库离线打包：
 
 ```sh
 cd plugins/deepseek-harness
@@ -23,15 +36,15 @@ npm run pack:bundle
 dsh --version
 $env:DSH_HOME = "C:/path/to/isolated-avd-home"
 dsh --profile avdtrial --from-default-profile headless --dump-config
-dsh plugin --profile avdtrial add "C:/path/to/ai-video-director-dsh-1.1.0-alpha.3.tgz" --offline
+dsh plugin --profile avdtrial add "C:/path/to/ai-video-director-dsh-1.1.0-alpha.4.tgz" --offline
 dsh --profile avdtrial --dump-config
 ```
 
 Desktop 无独立 dsh 命令时，从本机实际 CLI 入口运行，勿猜路径。headless 适于机械测试；真实制作须使用支持 DSH 原生人类问答和（可用时）子 Agent 的交互环境。若版本不符，停止安装，不绕过版本门。仅在独立 home 内卸载：`dsh plugin --profile avdtrial remove ai-video-director-dsh`。
 
-### 从 Alpha 2 / 2.1 升级（保留正在制作的项目）
+### 从 Alpha 2 / 2.1 / 3 升级（保留正在制作的项目）
 
-停止或保存当前任务，确认没有正在运行的正式渲染；备份测试 profile 配置和项目的 `.director/`，特别是 `state-v2.json`。在同一专用 DSH_HOME/profile 内通过原生管理器安装新 tarball；如管理器要求先卸载旧 bundle，先备份并仅卸载该 bundle，再安装，恢复原有 `ai-video-director-alpha` 行的项目配置并显式启用。无需删除、手改或重建项目状态，也不应重复登记已有效的预演。重新启动带新 bundle 的 DSH 会话，检查包版本为 `1.1.0-alpha.3`，用 `director_status` 验证同一项目的阶段、授权和阻塞，确认新版工具存在。安装本身不等于启用，也不等于门禁纳管通用 shell。不要在仍运行的会话中覆盖其代码。
+停止或保存当前任务，确认没有正在运行的正式渲染；备份测试 profile 配置和项目的 `.director/`，特别是 `state-v2.json`。在同一专用 DSH_HOME/profile 内通过原生管理器安装新 tarball；如管理器要求先卸载旧 bundle，先备份并仅卸载该 bundle，再安装，恢复原有 `ai-video-director-alpha` 行的项目配置并显式启用。无需删除、手改或重建项目状态，也不应重复登记已有效的预演。重新启动带新 bundle 的 DSH 会话，检查包版本为 `1.1.0-alpha.4`，用 `director_status` 验证同一项目的阶段、授权和阻塞，确认新版工具存在。安装本身不等于启用，也不等于门禁纳管通用 shell。不要在仍运行的会话中覆盖其代码。
 
 ### 配置
 
@@ -62,7 +75,7 @@ Desktop 无独立 dsh 命令时，从本机实际 CLI 入口运行，勿猜路�
 
 | 阶段 | 运行时工具 | 门禁或记录 |
 | --- | --- | --- |
-| 开工、继续项目 | director_status、director_begin | 保存内容边界、实际脚本/源文件哈希、美术/声音方向、段落连续性、路径决策与风险；简单低风险一个方案即可，复杂项目至少两个实质不同的方案 |
+| 开工、继续项目 | director_status、director_begin | 保存内容边界、实际脚本/源文件哈希、美术/声音方向、段落连续性、路径决策与风险；简单低风险一个方案即可，复杂项目至少两个实质不同的方案。开放创作可先按需调用 director_creative，记录代表段落 creativeStudy，无额外门禁。 |
 | 低成本预演 | director_submit_previs | 代表关键帧必需；登记风险、段落、覆盖范围、真实观察与未验证项；动态/声音风险须对应视频/音频证据；文件哈希、格式、ffprobe 元数据检查 |
 | 导演审查 | director_review | 真实子 Agent 返回审阅结果，复杂任务无法独立审查时必须有原生人类确认；简单任务可自审；同证据同角色禁止重复审查 |
 | 特定决策 | director_request_plan_change、director_human_decision(previs) | 锁定脚本、内容、源文件、权限升级等变更，以及确需人类决定的预演，走 DSH 原生问答；普通模型文字不能代替批准 |
@@ -118,11 +131,12 @@ npm test
 npm run test:live -- -- dsh
 npm run test:live:alpha1 -- -- dsh
 npm run test:live:production -- -- dsh
+npm run test:live:creative -- -- dsh
 ```
 
 Node 24+。Windows Desktop 实际 CLI 入口可用固定前缀参数，环境变量 `AVD_DSH_ELECTRON=1`；真实契约需要 FFmpeg/ffprobe，Windows 设置 `AVD_FFMPEG` 为实际绝对可执行路径，必要时设置 `AVD_FFPROBE`。测试创建独立 home、profile、工程，使用标准 managed bundle，且拒绝不兼容版本对照。保留 Alpha 1.1 历史契约，以旧发行 tarball 运行而非修改旧核心。
 
-Alpha 3 本地 32 项测试通过；旧标准 managed bundle 契约回归 7 场景、33 次工具调用、8 次拒绝，1 次实际 FFmpeg 渲染与 1 次实际子 Agent 请求。新增生产契约 4 场景（23 次工具调用），验证原生 Bash 渲染签名前置拒绝和通过后执行、无关 Bash、真实预演和两个不同正式输出、拒绝覆盖/外部交付、实际抽帧与复用、短审批报告、跨进程日志恢复及篡改后拒绝验收。前六场景与历史 Alpha 2 的独立测试使用相同 36 次脚本请求；完整 HTTP JSON 请求体合计约 3.21 MB（Alpha 2：21.82 MB；Alpha 2.1：3.08 MB），含宿主历史/工具定义、不含独立子 Agent 的额外请求。这只是同一机械夹具下的请求体积对比，不代表真实付费请求 Token 或艺术质量的改善。用环境变量 `AVD_BASELINE_ALPHA2=1` 执行 `npm run test:live -- -- dsh` 可使用保留的 Alpha 2 tarball 复现旧版（PowerShell：`$env:AVD_BASELINE_ALPHA2="1"`；结束后移除该变量）。测试仅使用合成 64x64 短片，未进行艺术质量或真实视频听感评价。输出本地日志和摘要，公开反馈仅提供脱敏摘要，不上传原始配置、机器路径、会话或素材。
+Alpha 4 本地 37/37 项测试通过；标准 managed bundle 的真实 DSH 契约全数通过（回归7场景、生产4场景、创意2场景）。新增创意契约10次真实工具调用、2次门禁拒绝、12次确定性模型请求，验证创意卡、工具映射、跨进程及项目段落恢复，不证明真实模型选择或画面质量。相同36次历史机械请求的请求体由 Alpha 3 的约3.21 MB 增至 Alpha 4 的约3.39 MB（约5.6%），创意工具定义及短提示增加有界开销；真实 Token 和艺术效果仍需人类 A/B 验证。原 Alpha 3 本地 32 项测试通过；旧标准 managed bundle 契约回归 7 场景、33 次工具调用、8 次拒绝，1 次实际 FFmpeg 渲染与 1 次实际子 Agent 请求。新增生产契约 4 场景（23 次工具调用），验证原生 Bash 渲染签名前置拒绝和通过后执行、无关 Bash、真实预演和两个不同正式输出、拒绝覆盖/外部交付、实际抽帧与复用、短审批报告、跨进程日志恢复及篡改后拒绝验收。前六场景与历史 Alpha 2 的独立测试使用相同 36 次脚本请求；完整 HTTP JSON 请求体合计约 3.21 MB（Alpha 2：21.82 MB；Alpha 2.1：3.08 MB），含宿主历史/工具定义、不含独立子 Agent 的额外请求。这只是同一机械夹具下的请求体积对比，不代表真实付费请求 Token 或艺术质量的改善。用环境变量 `AVD_BASELINE_ALPHA2=1` 执行 `npm run test:live -- -- dsh` 可使用保留的 Alpha 2 tarball 复现旧版（PowerShell：`$env:AVD_BASELINE_ALPHA2="1"`；结束后移除该变量）。测试仅使用合成 64x64 短片，未进行艺术质量或真实视频听感评价。输出本地日志和摘要，公开反馈仅提供脱敏摘要，不上传原始配置、机器路径、会话或素材。
 
 ## 6. 能力边界
 
@@ -130,4 +144,4 @@ Alpha 3 本地 32 项测试通过；旧标准 managed bundle 契约回归 7 场�
 - 不强制低风险项目每次等待用户；也不将某一种配色、素材类型、音乐形式、镜头或 PPT 元素变成普遍禁令。项目特定偏好写入项目边界，不写进通用 Skill。
 - 通用终端、未注册工具、操作员可写的文件与配置不是对抗性安全边界。真实生产须使用受纳管的正式渲染入口。托管渲染具备单进程活动锁和超时，但不会沙箱化渲染器内部行为。
 - 真实 DSH Desktop 的人类批准 UI 和实际商业 MG/3D 视频 A/B 对比仍待验证。不能把机械测试通过当作品质量提升。
-- 历史 Alpha 1 overlay 源码留作回归，不是 Alpha 3 安装路径。
+- 历史 Alpha 1 overlay 源码留作回归，不是当前 Alpha 4 安装路径。

@@ -246,10 +246,10 @@ export function createDirector(config){
  }
  function approvalRequest(type){
   const s=read();
-  if(type==='previs'){checkMutable(s);if(needs(s).length||s.review?.binding!==targetFingerprint(s)||s.review?.decision!=='ready'||s.issues.some(i=>i.open))throw Error('Finish current review before requesting authorization');if(s.preApproval?.binding===targetFingerprint(s))throw Error('Already authorized for current evidence');return {stamp:stateFingerprint(s),binding:targetFingerprint(s),detail:{plan:s.plan.intent,review:s.review,reason:s.plan.humanCheckpoint??'complex review fallback',artifacts:s.evidence.map(e=>({path:e.path,coverage:e.coverage,sha256:e.sha256}))}};}
-  if(type==='final'){checkMutable(s);if(!s.delivery||s.delivery.binding!==targetFingerprint(s)||!s.delivery.files.every(matches)||renderReasons(s).length)throw Error('Current actual delivery and review required');return {stamp:stateFingerprint(s),binding:outputsFingerprint(s),detail:s.delivery};}
-  if(type==='resume'){if(!s.stopped||s.activeRender)throw Error('No stopped issue awaiting human decision');return {stamp:stateFingerprint(s),binding:null,detail:{stopped:s.stopped,issues:s.issues,coreRebuilds:s.coreRebuilds}};}
-  if(type==='reopen'){if(!s.accepted||s.activeRender)throw Error('No accepted version to reopen');return {stamp:stateFingerprint(s),binding:null,detail:s.delivery};}
+  if(type==='previs'){checkMutable(s);if(needs(s).length||s.review?.binding!==targetFingerprint(s)||s.review?.decision!=='ready'||s.issues.some(i=>i.open))throw Error('Finish current review before requesting authorization');if(s.preApproval?.binding===targetFingerprint(s))throw Error('Already authorized for current evidence');return {revision:s.revision,required:!!(s.plan.humanCheckpoint||s.plan.complexity==='complex'&&s.review?.origin!=='independent'),stamp:stateFingerprint(s),binding:targetFingerprint(s),detail:{plan:s.plan.intent,selected:s.plan.paths.find(p=>p.id===s.plan.selected),artDirection:s.plan.artDirection,risks:s.plan.risks,review:s.review,reason:s.plan.humanCheckpoint??'complex review fallback',artifacts:s.evidence.map(e=>({path:e.path,coverage:e.coverage,sha256:e.sha256}))}};}
+  if(type==='final'){checkMutable(s);if(!s.delivery||s.delivery.binding!==targetFingerprint(s)||!s.delivery.files.every(matches)||renderReasons(s).length)throw Error('Current actual delivery and review required');return {revision:s.revision,stamp:stateFingerprint(s),binding:outputsFingerprint(s),detail:s.delivery};}
+  if(type==='resume'){if(!s.stopped||s.activeRender)throw Error('No stopped issue awaiting human decision');return {revision:s.revision,stamp:stateFingerprint(s),binding:null,detail:{stopped:s.stopped,issues:s.issues,coreRebuilds:s.coreRebuilds}};}
+  if(type==='reopen'){if(!s.accepted||s.activeRender)throw Error('No accepted version to reopen');return {revision:s.revision,stamp:stateFingerprint(s),binding:null,detail:s.delivery};}
   throw Error('Unknown decision');
  }
  function applyHuman(type,request,accepted,receipt){
@@ -309,8 +309,15 @@ export function createDirector(config){
    return {job:j.id,output:result,quality:'Actual file and ffprobe metadata only; submit delivery and human review.'};
   }catch(e){write(s=>{if(s.activeRender?.token===token){s.activeRender=null;s.stopped={reason:'Managed render failed; inspect output and ask human before retry',issue:null};audit(s,'render-failed',{job:j.id});}});throw e;}
  }
- modules(read());return {root,status,gate,section,begin,submit,putReview,fix,delivery,approvalRequest,applyHuman,render,
-  changeRequest:a=>{const s=read();checkMutable(s);const next=planInput(a);if(!s.plan||!protectedChange(s.plan,next))throw Error('No protected change; use director_begin');return {stamp:stateFingerprint(s),nextHash:hashObject(next),detail:{before:s.plan.constraints,after:next.constraints,sourceBefore:s.plan.sourceFiles,sourceAfter:next.sourceFiles,modeBefore:s.plan.mode,modeAfter:next.mode,creativeBefore:{intent:s.plan.intent,artDirection:s.plan.artDirection,selected:s.plan.paths.find(p=>p.id===s.plan.selected)},creativeAfter:{intent:next.intent,artDirection:next.artDirection,selected:next.paths.find(p=>p.id===next.selected)},checkpointBefore:s.plan.humanCheckpoint,checkpointAfter:next.humanCheckpoint,scriptBefore:s.plan.scriptBasis,scriptAfter:next.scriptBasis}};},
+ // Approval report is separate from state; writing it must not change the bound state stamp.
+ function saveApprovalReport(qid,record){
+  if(!/^avd-[a-f0-9-]{36}$/.test(qid))throw Error('Invalid approval report ID');
+  checkDir(true);const filename='approval-'+qid.slice(4)+'.json',target=resolve(internal,filename);
+  writeFileSync(target,JSON.stringify(record,null,2)+'\n',{flag:'wx',mode:0o600});
+  return relative(root,target);
+ }
+ modules(read());return {root,status,gate,section,begin,submit,putReview,fix,delivery,approvalRequest,applyHuman,render,saveApprovalReport,
+  changeRequest:a=>{const s=read();checkMutable(s);const next=planInput(a);if(!s.plan||!protectedChange(s.plan,next))throw Error('No protected change; use director_begin');return {revision:s.revision,stamp:stateFingerprint(s),nextHash:hashObject(next),detail:{before:s.plan.constraints,after:next.constraints,sourceBefore:s.plan.sourceFiles,sourceAfter:next.sourceFiles,modeBefore:s.plan.mode,modeAfter:next.mode,creativeBefore:{intent:s.plan.intent,artDirection:s.plan.artDirection,selected:s.plan.paths.find(p=>p.id===s.plan.selected)},creativeAfter:{intent:next.intent,artDirection:next.artDirection,selected:next.paths.find(p=>p.id===next.selected)},checkpointBefore:s.plan.humanCheckpoint,checkpointAfter:next.humanCheckpoint,scriptBefore:s.plan.scriptBasis,scriptAfter:next.scriptBasis}};},
   reviewRequest:()=>{const s=read();checkMutable(s);if(s.review?.binding===targetFingerprint(s)&&s.review.origin==='independent')throw Error('Already completed independent review for this evidence');if(needs(s).length)throw Error(needs(s).join('; '));return {binding:targetFingerprint(s),plan:s.plan,evidence:s.evidence,issues:s.issues.filter(i=>i.open)};},
   jobIds:[...jobs.keys()],guardedTools:[...guarded],probe};
 }

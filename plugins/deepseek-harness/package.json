@@ -1,6 +1,6 @@
 {
   "name": "ai-video-director-dsh",
-  "version": "1.1.0-alpha.2",
+  "version": "1.1.0-alpha.2.1",
   "private": true,
   "description": "Experimental AI Video Director native DeepSeek Harness bundle",
   "type": "module",
@@ -8,7 +8,8 @@
   "files": [
     "bundle-entry.mjs",
     "alpha2-core.mjs",
-    "alpha2-entry.mjs",
+    "alpha21-context.mjs",
+    "alpha21-entry.mjs",
     "cordis.patch.yml",
     "knowledge/",
     "README.md"

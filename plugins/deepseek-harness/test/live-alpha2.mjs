@@ -6,11 +6,13 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync, rmSync
 import { tmpdir } from 'node:os';
 import { join, isAbsolute } from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
-import { npm, packBundle, manifest, knowledgeRoot } from '../scripts/pack-bundle.mjs';
+import { npm, packBundle, manifest as currentManifest, knowledgeRoot, repoRoot } from '../scripts/pack-bundle.mjs';
 import { extractScript } from './contract.mjs';
 import { plan,evidence,ready,revise,complex } from './alpha2-fixtures.mjs';
 import { localModel } from './local-model.mjs';
 
+const baseline=process.env.AVD_BASELINE_ALPHA2==='1';
+const manifest=baseline?{...currentManifest,version:'1.1.0-alpha.2'}:currentManifest;
 const separator=process.argv.indexOf('--',2);
 if(separator<0||!process.argv[separator+1]){
  console.error('Usage: node test/live-alpha2.mjs -- <actual DSH executable> [fixed CLI prefix arguments]');process.exit(2);
@@ -46,7 +48,7 @@ try{
  // Do not treat a similar prerelease or later stable version as validated.
  const output=version.stdout.trim();
  assert.match(output,/(?:^|\s|v)0\.4\.0-rc\.1(?:\s|$)/,'Unsupported real DSH version: '+output);
- const bundle=packBundle(join(root,'packages'));
+ const bundle=baseline?{file:join(repoRoot,'dist','ai-video-director-dsh-1.1.0-alpha.2.tgz')}:packBundle(join(root,'packages'));
  await run('init-profile',[...profileArgs,'--from-default-profile','headless','--dump-config']);
  await run('managed-install',['plugin','--profile',profile,'add',bundle.file,'--offline']);
  const profileManifest=JSON.parse(readFileSync(join(profileRoot,'package.json'),'utf8'));
@@ -121,6 +123,7 @@ try{
   {id:'alpha2-05-stop',restore:true,steps:[step('director_begin',{...plan,intent:'Revised test direction'}),step('director_submit_previs',evidence()),step('director_review',{method:'self',review:revise}),step('director_record_fix',{issueId:'issue1',type:'local',outcome:'no-improvement',segments:['s1'],note:'First mechanical iteration'}),step('director_submit_previs',evidence()),step('director_review',{method:'self',review:revise}),step('director_record_fix',{issueId:'issue1',type:'local',outcome:'no-improvement',segments:['s1'],note:'Second mechanical iteration'}),probeStep('Stopped')]},
   {id:'alpha2-06-resume-block',steps:[step('director_status'),probeStep('Stopped'),step('director_begin',plan,'stopped')]}
  ];
+ if(!baseline)phases.push({id:'alpha21-07-knowledge-details',steps:[step('director_knowledge',{module:'workflow',ruleIds:['WF06.03']}),step('director_status',{view:'issues',segment:'s1'}),step('director_status',{view:'metrics'})]});
  const originalFrame=readFileSync(join(project,'probe.png'));
  for(const s of phases){
   if(s.tamper){const mutated=Buffer.from(originalFrame);mutated[30]^=1;writeFileSync(join(project,'probe.png'),mutated);}
@@ -136,7 +139,7 @@ try{
   for(let i=0;i<tc.length;i++){
    const x=s.steps[i],c=tc[i],a=tr[i];assert.equal(c.tool,x.tool);assert.deepEqual(c.input,x.arguments);assert.equal(a.callId,c.callId);
    if(x.error){assert.equal(a.status,'error',s.id+' '+c.tool+': '+a.result);assert.ok(a.result.toLowerCase().includes(x.error.toLowerCase()),a.result);if(c.tool==='avd_probe_render')denied++;}
-   else{assert.equal(a.status,'completed',s.id+' '+c.tool+': '+a.result);if(c.tool==='avd_probe_render')assert.equal(JSON.parse(a.result).executed,true);if(c.tool==='avd_render')rendered++;}
+   else{assert.equal(a.status,'completed',s.id+' '+c.tool+': '+a.result);if(c.tool==='avd_probe_render')assert.equal(JSON.parse(a.result).executed,true);if(c.tool==='avd_render')rendered++;if(c.tool==='director_knowledge'){const result=JSON.parse(a.result);assert.match(result.content,/^- \*\*WF06.03 /);assert.equal(result.content.split('\n').length,1);}if(!baseline&&c.tool==='director_status'&&!x.arguments.view){const result=JSON.parse(a.result);assert.ok(!result.state);assert.ok(result.phase);}}
   }
   calls+=tc.length;pids.add(r.pid);
   const disk=readState();
@@ -150,8 +153,13 @@ try{
  const scripted=server.requests.filter(b=>extractScript(b.messages));
  assert.ok(scripted.length>=calls+phases.length);
  assert.ok(scripted.every(b=>!JSON.stringify(b).includes('\ufffd')));
- assert.ok(scripted.some(b=>JSON.stringify(b.messages).includes('### SKILL.md')));
- const summary={status:'passed',dsh:manifest.engines.dsh,bundle:manifest.version,managedInstall:true,installedDisabled:true,incompatibleBundleRefused:true,scenarios:phases.length,pids:pids.size,calls,denied,actualRenderJobs:rendered,independentReviewRequests:server.reviewRequests.length,humanFinalAccepted:false,requests:scripted.length,limits:'Deterministic local test model, synthetic 64x64 video. Real tool/child/process/file gates, no artistic assessment or positive real human sign-off.'};
+ assert.ok(scripted.some(b=>JSON.stringify(b.messages).includes(baseline?'### SKILL.md':'AI Video Director V1.1 Alpha 2.1')));
+ if(!baseline)assert.ok(scripted.every(b=>!JSON.stringify(b.messages).includes('### SKILL.md')));
+ const comparable=scripted.filter(b=>extractScript(b.messages)?.script.id.startsWith('alpha2-'));
+ const size=v=>Buffer.byteLength(JSON.stringify(v),'utf8'),total=(a,fn)=>a.reduce((n,x)=>n+fn(x),0);
+ const payload={requestCount:comparable.length,requestBodyBytes:total(comparable,size),messageBytes:total(comparable,b=>size(b.messages)),toolDefinitionBytes:total(comparable,b=>size(b.tools??[])),reviewRequestBodyBytes:total(server.reviewRequests,size)};
+ if(!baseline)assert.equal(comparable.length,36);
+ const summary={status:'passed',dsh:manifest.engines.dsh,bundle:manifest.version,managedInstall:true,installedDisabled:true,incompatibleBundleRefused:true,scenarios:phases.length,pids:pids.size,calls,denied,actualRenderJobs:rendered,independentReviewRequests:server.reviewRequests.length,humanFinalAccepted:false,requests:scripted.length,payload,limits:'Deterministic local test model, synthetic 64x64 video. Real tool/child/process/file gates, no artistic assessment or positive real human sign-off.'};
  writeFileSync(join(root,'summary.json'),JSON.stringify(summary,null,2));console.log(JSON.stringify(summary,null,2));
 }catch(e){writeFileSync(join(root,'summary.json'),JSON.stringify({status:'failed',error:String(e)},null,2));console.error(e);process.exitCode=1;}
 finally{if(server){writeFileSync(join(logs,'model-requests.json'),JSON.stringify(server.requests));writeFileSync(join(logs,'review-requests.json'),JSON.stringify(server.reviewRequests));await server.close();}console.log('Private local evidence: '+root);}

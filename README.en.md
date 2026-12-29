@@ -1,6 +1,6 @@
 # AI Video Director Skill
 
-> **V1.1 Alpha 2 development branch:** [DeepSeek Harness native runtime](plugins/deepseek-harness/README.md) · [Bundle tarball](dist/ai-video-director-dsh-1.1.0-alpha.2.tgz). Real DSH 0.4.0-rc.1 managed installation, child review invocation, synthetic rendering and mechanical gates passed. Artistic quality remains unvalidated; V1.0 rules and releases are untouched.
+> **V1.1 Alpha 2.1 development branch:** [DeepSeek Harness native runtime](plugins/deepseek-harness/README.md) · [Bundle tarball](dist/ai-video-director-dsh-1.1.0-alpha.2.1.tgz). Slim context, on-demand authoritative references, compact approval UI; original DSH 0.4.0-rc.1 mechanical gates retained and regression-tested. Real billed token savings and artistic quality remain unvalidated; V1.0 rules/releases untouched.
 
 **V1.0 · Engine-agnostic AI video direction for agentic workflows**
 

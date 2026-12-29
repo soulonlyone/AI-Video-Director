@@ -3,3 +3,4 @@
 5f7b3a2d6e717d0e31a7d95b78ce0a7a402edf43151c06cc71873fe0bd71e953  portable/AI_Video_Director_V1.0_Portable.md
 ad27d33ac913319f33eda8d5a6f29043544ab29d14917ff84a0ce441278716e1  dist/ai-video-director-dsh-1.1.0-alpha.1.1.tgz
 c96b5fc3d26eb1b0ff53a5a7a0465db7b405a49b195f94d764999929ea850cde  dist/ai-video-director-dsh-1.1.0-alpha.2.tgz
+1e238e4433cfa74c4e9c1a363e05f6d411a99b708953bcb5a227ecdb7aada0ed  dist/ai-video-director-dsh-1.1.0-alpha.2.1.tgz

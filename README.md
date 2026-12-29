@@ -1,5 +1,7 @@
 # AI Video Director Skill
 
+> **V1.1 Alpha 1 开发分支：** [DeepSeek Harness 原生插件与接入探针](plugins/deepseek-harness/README.md)。实验版，仅完成模拟宿主测试；V1.0 发行物仍保持原样。
+
 **V1.0 · 跨 Agent 通用 AI 视频导演技能**
 
 [English](README.en.md) · [使用说明](documentation/使用说明.md) · [下载 Skill](dist/AI_Video_Director_V1.0_Skill.zip) · [单文件版](portable/AI_Video_Director_V1.0_Portable.md)

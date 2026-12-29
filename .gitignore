@@ -2,3 +2,7 @@
 Thumbs.db
 __pycache__/
 *.pyc
+
+# Local director project state and patch (never publish)
+.director/
+local.patch.yml

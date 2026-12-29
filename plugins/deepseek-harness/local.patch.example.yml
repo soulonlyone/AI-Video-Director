@@ -1,0 +1,10 @@
+# Copy outside the repository; edit both paths to your own absolute paths.
+# Use an empty, dedicated disposable test project. Forward slashes work on Windows.
+- insert:
+    - id: ai-video-director-alpha
+      name: 'C:/path/to/AI-Video-Director/plugins/deepseek-harness/index.mjs'
+      config:
+        projectRoot: 'C:/path/to/empty-director-probe'
+        probe: true
+        renderTools:
+          - avd_probe_render

@@ -1,5 +1,7 @@
 # AI Video Director Skill
 
+> **V1.1 Alpha 1 development branch:** [DeepSeek Harness native plugin and integration probe](plugins/deepseek-harness/README.md). Experimental; tested with a mock host only. V1.0 release artifacts remain unchanged.
+
 **V1.0 · Engine-agnostic AI video direction for agentic workflows**
 
 [中文](README.md) · [Skill ZIP](dist/AI_Video_Director_V1.0_Skill.zip) · [Portable Markdown](portable/AI_Video_Director_V1.0_Portable.md)

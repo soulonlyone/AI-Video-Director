@@ -3,7 +3,7 @@ import {createDirector} from './alpha2-core.mjs';
 import {randomUUID} from 'node:crypto';
 import {createShellPolicy,createJournal,shortApproval} from './alpha3-production.mjs';
 import {createKnowledge,knowledgeIds,statusViews,compactStatus,selectStatus,compactSection,reviewPacket,createMetrics} from './alpha21-context.mjs';
-import {creativeConfig,creativeQuery,creativePrompt,planCue,studyPacket,media,goals,engines,channels} from './alpha4-creative.mjs';
+import {creativeConfig,creativeQuery,creativePrompt,planCue,studyPacket,media,goals,engines,channels,topics} from './alpha4-creative.mjs';
 export const name='ai-video-director';
 export const inject=['tools','systemPrompt','userQuestions','subagents'];
 const string=description=>({type:'string',description});
@@ -62,7 +62,7 @@ export function apply(ctx,config){
   const s=core.status();metrics.stage(s.phase);const v=selectStatus(s,a??{});return !a?.view||a.view==='summary'?{...v,renderProfiles:s.renderProfiles,requireManagedDelivery:s.requireManagedDelivery,shellPolicy:policy.describe()}:v;
  },true,false);
  tool('director_knowledge','Read one authoritative V1.0 module or exact rule IDs when needed; do not reread available context.',object({module:enumOf(...knowledgeIds),ruleIds:array(string('Exact rule ID, e.g. WF06.03'))},['module']),a=>knowledge.read(a.module,a.ruleIds),true,false);
- if(alpha4&&creative!=='off')tool('director_creative','Get 2–4 original craft options by medium, creative goal and actual tool family. Use once at a meaningful creative uncertainty; not a template, not a capability probe, no extra approval.',object({medium:enumOf(...media),goal:enumOf(...goals),engine:enumOf(...engines),channel:enumOf(...channels),depth:enumOf('light','adaptive','guided'),ids:array(string('Optional 1–3 technique IDs; cross-media allowed'))},[]),a=>creativeQuery(a,creative,core.status().state.plan),true,false);
+ if(alpha4&&creative!=='off')tool('director_creative','Get 2–4 original craft options by medium, creative goal, optional subject topic and actual tool family. Use once at a meaningful creative uncertainty; not a template, not a capability probe, no extra approval.',object({medium:enumOf(...media),goal:enumOf(...goals),topic:{type:'string',maxLength:64,description:'Optional topic hint: '+topics.join(', ')+'. Any other topic uses general; cross-topic references allowed.'},engine:enumOf(...engines),channel:enumOf(...channels),depth:enumOf('light','adaptive','guided'),ids:array(string('Optional 1–3 technique IDs; cross-media allowed'))},[]),a=>creativeQuery(a,creative,core.status().state.plan),true,false);
  tool('director_begin','Record director plan before previs; compare substantive visual mechanisms when complex. Use creativeStudy only for representative uncertainty, preserve locked content and issue budgets.',planSchema,a=>core.begin(a));
  tool('director_request_plan_change','Request a real human decision for changes to locked script, source, scope or autonomy; never grant via model text.',object({plan:planSchema,reason:string('Reason, impact, alternatives, cost')}),async(a,exec)=>{
   const req=core.changeRequest(a.plan),r=await ask(exec,'change',req,a.reason);
@@ -128,7 +128,7 @@ export function apply(ctx,config){
  });
  ctx.systemPrompt.section({name:alpha4?'director:execution-alpha4':'director:execution-alpha3',order:900,interpolate:false,text:()=>{
   const s=core.status();metrics.stage(s.phase);
-  const content=compactSection(s).replace('Alpha 2.1',alpha4?'Alpha 4':'Alpha 3').replace('常规只说明需决定事项、推荐、重要未验/缺陷及文件，约150字以内（不含文件路径）','常规只展示实际作品，原生审批卡提供决定；不要另写分析或方案汇报，聊天附言最多一句（30字以内）')+'\n生产：'+(core.previewProfileIds.length?'预演用 avd_render_previs；':'')+(core.formalProfileIds.length?'正式渲染用 avd_render_version（选择配置ID和新版本）；':'')+(core.canSample?'按实际风险用 director_sample_media 抽取少量真实静帧，不冒充连续视听；':'')+(policy.enabled?'遵守已配置的终端签名门禁；':'')+'用 director_production_report 按需复盘，禁止绕过正式门禁。审批卡总正文硬上限100字（重大变更/续作160字）；看到先看详情#ID时，用 director_status(view:"approval",reportId:ID) 读取完整范围。先用实际作品/必要差异确认知情，不要重复输出报告。';
+  const content=compactSection(s).replace('Alpha 2.1',alpha4?'Alpha 4.1':'Alpha 3').replace('常规只说明需决定事项、推荐、重要未验/缺陷及文件，约150字以内（不含文件路径）','常规只展示实际作品，原生审批卡提供决定；不要另写分析或方案汇报，聊天附言最多一句（30字以内）')+'\n生产：'+(core.previewProfileIds.length?'预演用 avd_render_previs；':'')+(core.formalProfileIds.length?'正式渲染用 avd_render_version（选择配置ID和新版本）；':'')+(core.canSample?'按实际风险用 director_sample_media 抽取少量真实静帧，不冒充连续视听；':'')+(policy.enabled?'遵守已配置的终端签名门禁；':'')+'用 director_production_report 按需复盘，禁止绕过正式门禁。审批卡总正文硬上限100字（重大变更/续作160字）；看到先看详情#ID时，用 director_status(view:"approval",reportId:ID) 读取完整范围。先用实际作品/必要差异确认知情，不要重复输出报告。';
   const extra=creativePrompt(s,creative);const combined=extra?content+'\n'+extra:content;metrics.prompt(combined);return combined;
  }});
 }

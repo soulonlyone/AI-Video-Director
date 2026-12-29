@@ -1,6 +1,6 @@
 {
   "name": "ai-video-director-dsh",
-  "version": "1.1.0-alpha.4",
+  "version": "1.1.0-alpha.4.1",
   "private": true,
   "description": "Experimental AI Video Director native DeepSeek Harness bundle",
   "type": "module",

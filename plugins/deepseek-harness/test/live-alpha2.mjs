@@ -148,6 +148,13 @@ try{
   phases=[
    {id:'alpha4-01-creative-discovery',steps:[step('director_creative',{medium:'3d',goal:'product',engine:'blender'}),step('director_creative',{medium:'3d',goal:'product',engine:'blender',channel:'effect'}),probeStep('No director plan'),step('director_begin',product),probeStep('No representative')]},
    {id:'alpha4-02-creative-recovery',steps:[step('director_status',{view:'plan',segment:'s1'}),step('director_submit_previs',evidence()),step('director_review',{method:'self',review:ready}),probeStep(),step('director_status')]},
+   {id:'alpha4-03-domain-neutral',steps:[
+    step('director_creative',{medium:'live',goal:'document',topic:'documentary',engine:'live'}),
+    step('director_creative',{medium:'mg',goal:'narrative',topic:'history',engine:'remotion'}),
+    step('director_creative',{medium:'generated',goal:'narrative',topic:'fiction',engine:'generated'}),
+    step('director_creative',{medium:'3d',goal:'persuade',topic:'brand',engine:'blender'}),
+    step('director_creative',{medium:'mg',goal:'open',topic:'experimental land art collage',engine:'generic'}),
+    probeStep()]},
   ];
  }
  const originalFrame=readFileSync(join(project,'probe.png'));
@@ -180,6 +187,16 @@ try{
   }
   if(s.id==='alpha4-01-creative-discovery'){const a=JSON.parse(tr[0].result),fx=JSON.parse(tr[1].result);assert.deepEqual(a.cards.map(c=>c.channel),['light','space','action']);assert.match(a.cards[0].implementation,/Area Light/);assert.equal(fx.cards[0].id,'motivated-fx');assert.match(fx.cards[0].implementation,/Compositor/);assert.equal(disk.plan.creativeStudy.length,1);}
   if(s.id==='alpha4-02-creative-recovery'){const a=JSON.parse(tr[0].result);assert.deepEqual(a.plan.creativeStudy,disk.plan.creativeStudy);assert.match(a.plan.creativeStudy[0].basis,/not perceived/);assert.equal(disk.accepted,null);}
+  if(s.id==='alpha4-03-domain-neutral'){
+   const result=tr.slice(0,5).map(x=>JSON.parse(x.result));
+   assert.ok(result[0].cards.some(c=>c.id==='observational-detail'));
+   assert.ok(result[1].cards.some(c=>c.id==='memory-objects'));
+   assert.ok(result[2].cards.some(c=>c.id==='character-choice'));
+   assert.ok(result[3].cards.some(c=>c.id==='values-in-action'));
+   assert.equal(result[4].topic,'general');assert.equal(result[4].topicFallback,true);
+   assert.ok(result.every(v=>v.cards.every(c=>!['light-reveal','occlusion','object-action','macro-focus','stage-architecture','material-response','match-cut','parallax','stillness','practical-reveal'].includes(c.id))));
+   assert.equal(disk.revision,1);assert.equal(disk.accepted,null);
+  }
   if(s.id==='alpha2-02-review'){assert.equal(disk.review.origin,'independent');assert.ok(disk.review.reviewer);}
   if(s.id==='alpha2-03-render-final'){assert.equal(disk.accepted,null);assert.equal(disk.delivery.files[0].media.width,64);assert.ok(existsSync(join(project,'final.mp4')));}
   if(s.id==='alpha2-05-stop'||s.id==='alpha2-06-resume-block'){assert.equal(disk.issues[0].attempts.length,2);assert.ok(disk.stopped);}
@@ -196,7 +213,7 @@ try{
  const size=v=>Buffer.byteLength(JSON.stringify(v),'utf8'),total=(a,fn)=>a.reduce((n,x)=>n+fn(x),0);
  const payload={requestCount:comparable.length,requestBodyBytes:total(comparable,size),messageBytes:total(comparable,b=>size(b.messages)),toolDefinitionBytes:total(comparable,b=>size(b.tools??[])),reviewRequestBodyBytes:total(server.reviewRequests,size)};
  if(!baseline&&!production&&!creative)assert.equal(comparable.length,36);
- if(creative){assert.equal(comparable.length,12);assert.ok(comparable.some(b=>JSON.stringify(b.messages).includes('Director evidence review')||JSON.stringify(b.messages).includes('创意辅助')));}
+ if(creative){assert.equal(comparable.length,19);assert.ok(comparable.some(b=>JSON.stringify(b.messages).includes('Director evidence review')||JSON.stringify(b.messages).includes('创意辅助')));}
  const summary={status:'passed',dsh:manifest.engines.dsh,bundle:manifest.version,production,creative,managedInstall:true,installedDisabled:true,incompatibleBundleRefused:true,scenarios:phases.length,pids:pids.size,calls,denied,actualRenderJobs:rendered,sampleCalls:sampled,independentReviewRequests:server.reviewRequests.length,humanFinalAccepted:false,requests:scripted.length,payload,limits:'Deterministic local test model, synthetic 64x64 video. Real tool/child/process/file gates, no artistic assessment or positive real human sign-off.'};
  writeFileSync(join(root,'summary.json'),JSON.stringify(summary,null,2));console.log(JSON.stringify(summary,null,2));
 }catch(e){writeFileSync(join(root,'summary.json'),JSON.stringify({status:'failed',error:String(e)},null,2));console.error(e);process.exitCode=1;}

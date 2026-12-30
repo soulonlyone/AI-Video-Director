@@ -72,7 +72,7 @@ def token_count(usage):
 def normalize(prompt):return re.sub(r'[。！!；;\s]+$','',prompt.strip())
 def create_state(e,ident):
  root=Path(e['cwd']).resolve();work=root/'.avd-work'/ident/'work'
- return {'version':1,'root':str(root),'work':str(work),'session':ident,'assets':[],'last_media':[],'last_stage':None,'accepted':False,'running':False}
+ return {'version':1,'windows_wsl':bool(e.get('_windows_wsl')),'root':str(root),'work':str(work),'session':ident,'assets':[],'last_media':[],'last_stage':None,'accepted':False,'running':False}
 def media_ok(s,stage,require_video=True):
  files=s.get('last_media',[])
  if not files or s.get('last_stage')!=stage:return False
@@ -80,12 +80,14 @@ def media_ok(s,stage,require_video=True):
  try:return all(safe_path(s['work'],f['path'],True).is_file() and hash_file(safe_path(s['work'],f['path'],True))==f['sha256'] for f in files)
  except (OSError,ValueError):return False
 def prefix(s,data):
- return ['python3','-B',str(ROOT/'director_runner.py'),'--data',str(data),'--session',s['session'],'--turn',str(s.get('turn',''))]
+ bridge=['wsl.exe','-d','Ubuntu','--exec','/usr/bin/python3'] if s.get('windows_wsl') else ['python3']
+ return bridge+['-B',str(ROOT/'director_runner.py'),'--data',str(data),'--session',s['session'],'--turn',str(s.get('turn',''))]
 def prompt_context(s,data):
  m=s['mode'];b=s.get('limits',{})
  line=f'AVD mode={m}; 当前批次：调用{b.get("calls",0)}，累计token限额{b.get("tokens",0)}，模型请求{b.get("requests",0)}。'
  if m in ('preview','production'):
-  line+=' 仅在工作副本 '+s['work']+' 内 apply_patch；受管命令前缀：'+shlex.join(prefix(s,data))+'；子命令 copy <项目相对源路径>、run <已装引擎> <参数>、status。先用一句话告诉用户准备验证什么；新媒体生成即停，展示实际文件。'
+  display=Path(s['work']).relative_to(s['root']).as_posix() if s.get('windows_wsl') else s['work']
+  line+=' 仅在工作副本 '+display+' 内 apply_patch；受管命令前缀：'+shlex.join(prefix(s,data))+'；子命令 copy <项目相对源路径>、run <已装引擎> <参数>、status。先用一句话告诉用户准备验证什么；新媒体生成即停，展示实际文件。'
  elif m=='review':line+=' 只读；先展示实际媒体或可访问路径，问一个必要决定。样片认可后用户可回复“开始制作”；成片用户回复“确认验收”。'
  elif m=='accepted':line+=' 人类已验收当前记录；不要改动。'
  else:line+=' 只读分析，不建模/渲染/改文件。用户明确回复“开始样片”或“先做一张”才开始；已有样片才可“开始制作”。不要要求用户审批参数。'

@@ -1,6 +1,6 @@
 {
   "name": "ai-video-director",
-  "version": "0.1.0",
+  "version": "0.1.1-wsl.1",
   "description": "Conversational video direction with opt-in lifecycle gates and protected project copies.",
   "skills": "./skills/",
   "hooks": "./hooks/hooks.json"

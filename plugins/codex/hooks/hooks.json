@@ -6,8 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${PLUGIN_ROOT}/hooks/director_hook.py\"",
-            "timeout": 3
+            "command": "wsl.exe -d Ubuntu --cd \"${PLUGIN_ROOT}\" --exec /usr/bin/python3 -B hooks/windows_wsl.py",
+            "timeout": 60
           }
         ]
       }
@@ -17,8 +17,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${PLUGIN_ROOT}/hooks/director_hook.py\"",
-            "timeout": 3
+            "command": "wsl.exe -d Ubuntu --cd \"${PLUGIN_ROOT}\" --exec /usr/bin/python3 -B hooks/windows_wsl.py",
+            "timeout": 60
           }
         ]
       }
@@ -28,8 +28,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${PLUGIN_ROOT}/hooks/director_hook.py\"",
-            "timeout": 3
+            "command": "wsl.exe -d Ubuntu --cd \"${PLUGIN_ROOT}\" --exec /usr/bin/python3 -B hooks/windows_wsl.py",
+            "timeout": 60
           }
         ]
       }
@@ -39,8 +39,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${PLUGIN_ROOT}/hooks/director_hook.py\"",
-            "timeout": 3
+            "command": "wsl.exe -d Ubuntu --cd \"${PLUGIN_ROOT}\" --exec /usr/bin/python3 -B hooks/windows_wsl.py",
+            "timeout": 60
           }
         ]
       }
@@ -50,8 +50,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${PLUGIN_ROOT}/hooks/director_hook.py\"",
-            "timeout": 3
+            "command": "wsl.exe -d Ubuntu --cd \"${PLUGIN_ROOT}\" --exec /usr/bin/python3 -B hooks/windows_wsl.py",
+            "timeout": 60
           }
         ]
       }
@@ -61,8 +61,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${PLUGIN_ROOT}/hooks/director_hook.py\"",
-            "timeout": 3
+            "command": "wsl.exe -d Ubuntu --cd \"${PLUGIN_ROOT}\" --exec /usr/bin/python3 -B hooks/windows_wsl.py",
+            "timeout": 60
           }
         ]
       }
@@ -72,8 +72,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${PLUGIN_ROOT}/hooks/director_hook.py\"",
-            "timeout": 3
+            "command": "wsl.exe -d Ubuntu --cd \"${PLUGIN_ROOT}\" --exec /usr/bin/python3 -B hooks/windows_wsl.py",
+            "timeout": 60
           }
         ]
       }
@@ -83,8 +83,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${PLUGIN_ROOT}/hooks/director_hook.py\"",
-            "timeout": 3
+            "command": "wsl.exe -d Ubuntu --cd \"${PLUGIN_ROOT}\" --exec /usr/bin/python3 -B hooks/windows_wsl.py",
+            "timeout": 60
           }
         ]
       }
@@ -94,8 +94,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -B \"${PLUGIN_ROOT}/hooks/director_hook.py\"",
-            "timeout": 3
+            "command": "wsl.exe -d Ubuntu --cd \"${PLUGIN_ROOT}\" --exec /usr/bin/python3 -B hooks/windows_wsl.py",
+            "timeout": 60
           }
         ]
       }

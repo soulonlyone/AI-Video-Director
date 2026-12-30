@@ -1,5 +1,9 @@
 # 更新记录 / Changelog
 
+## Codex Windows / WSL (2026-12-30)
+
+- 修复 Windows 桥接层误拒 PowerShell 单条只读查询的问题，沿用项目与插件目录、阶段及预算校验。DSH 原生工具不变。
+
 ## 双宿主联合开发 / Joint development (2026-12-30)
 
 - Codex 与 DSH 统一产品需求、功能路线、验收标准和更新记录，分别保留宿主原生适配与安装。

@@ -2,7 +2,9 @@
 
 > **V1.1 Alpha 4.2 开发分支：** [DSH 原生导演插件](plugins/deepseek-harness/README.md) · [下载 bundle](dist/ai-video-director-dsh-1.1.0-alpha.4.2.tgz)。默认对话式审批：先呈现实际作品，一次只问一个必要决定，支持原生自然语言反馈和范围内局部返工。保留 4.1 的38种通用创意技法、低开销上下文、生产门禁及人类终验。
 
-> **Codex 原生插件 Alpha 0.1.0：** [安装与执行控制](plugins/codex/README.md)。独立于 DSH 4.2，采用用户授权、受管副本、短审批和本地 Hooks；需审核信任 Hooks，实际宿主覆盖范围有边界。
+> **Codex 原生插件 Alpha 0.1.0：** [安装与执行控制](plugins/codex/README.md)。采用用户授权、受管副本、短审批和本地 Hooks；需审核信任 Hooks，实际宿主覆盖范围有边界。
+
+> **统一开发：** Codex 与 DSH 是同一导演产品的两个原生适配，功能同步演进、分别安装；现有 Alpha 功能尚未全部对齐。查看 [双宿主联合开发规范](documentation/joint-development.md)。
 
 **V1.0 · 跨 Agent 通用 AI 视频导演技能**
 
@@ -65,7 +67,8 @@
 
 - `ai-video-director/`：Skill 入口、12 个专业模块、4 个按需媒介参考、项目状态规范与模板。
 - `portable/`：同源 Markdown 单文件兼容版。
-- `documentation/`：使用说明。
+- `documentation/`：使用说明及双宿主联合开发规范。
+- `plugins/`：Codex 与 DeepSeek Harness 原生适配。
 - `examples/`：原创的最小 MG 实际执行样片及复现源码，不属于运行时技能。
 - `dist/`：纯 Skill ZIP 与完整公开发行 ZIP。
 

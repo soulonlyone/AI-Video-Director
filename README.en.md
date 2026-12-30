@@ -2,6 +2,8 @@
 
 > **V1.1 Alpha 4.2 development branch:** [Native DSH director plugin](plugins/deepseek-harness/README.md) · [Bundle tarball](dist/ai-video-director-dsh-1.1.0-alpha.4.2.tgz). Conversational review by default: show real work first, ask one necessary decision, accept native free-text feedback, and repair only the affected scope. Retains Alpha 4.1’s 38 domain-neutral craft options, compact context, production gates and final human acceptance.
 
+> **Codex native plugin Alpha 0.1.0:** [Installation and execution controls](plugins/codex/README.md). Separate adapter with local hooks, explicit grants, protected working copies and human review; hook trust and host coverage limitations apply.
+
 **V1.0 · Engine-agnostic AI video direction for agentic workflows**
 
 [中文](README.md) · [Skill ZIP](dist/AI_Video_Director_V1.0_Skill.zip) · [Portable Markdown](portable/AI_Video_Director_V1.0_Portable.md)

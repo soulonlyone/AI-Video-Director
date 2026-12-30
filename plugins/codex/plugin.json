@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ai-video-director",
+  "version": "0.1.0",
+  "description": "Conversational video direction with opt-in lifecycle gates, bounded production and protected project copies.",
+  "extensions": {"com.openai": {
+    "hooks": "./hooks/hooks.json",
+    "interface": {
+      "displayName": "AI Video Director",
+      "shortDescription": "Conversational video direction and bounded production",
+      "longDescription": "Director knowledge, explicit planning/production authorization, local work copies, review checkpoints and token telemetry. Requires trusted local hooks.",
+      "developerName": "AI Video Director",
+      "category": "Productivity",
+      "capabilities": ["Read", "Write"],
+      "defaultPrompt": ["启用 AI Video Director，先思考方案，不进行制作。"]
+    }
+  }}
+}

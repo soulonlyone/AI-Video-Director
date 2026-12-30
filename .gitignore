@@ -6,3 +6,7 @@ __pycache__/
 # Local director project state and patch (never publish)
 .director/
 local.patch.yml
+
+# Local Codex video work copies and test state (never publish)
+.avd-work/
+.avd-contract-*/

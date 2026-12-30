@@ -1,0 +1,5 @@
+{
+  "name": "ai-video-director-local",
+  "interface": {"displayName": "AI Video Director"},
+  "plugins": [{"name": "ai-video-director", "source": {"source": "local", "path": "./plugins/codex"}}]
+}

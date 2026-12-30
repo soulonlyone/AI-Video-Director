@@ -2,6 +2,8 @@
 
 > **V1.1 Alpha 4.2 开发分支：** [DSH 原生导演插件](plugins/deepseek-harness/README.md) · [下载 bundle](dist/ai-video-director-dsh-1.1.0-alpha.4.2.tgz)。默认对话式审批：先呈现实际作品，一次只问一个必要决定，支持原生自然语言反馈和范围内局部返工。保留 4.1 的38种通用创意技法、低开销上下文、生产门禁及人类终验。
 
+> **Codex 原生插件 Alpha 0.1.0：** [安装与执行控制](plugins/codex/README.md)。独立于 DSH 4.2，采用用户授权、受管副本、短审批和本地 Hooks；需审核信任 Hooks，实际宿主覆盖范围有边界。
+
 **V1.0 · 跨 Agent 通用 AI 视频导演技能**
 
 [English](README.en.md) · [使用说明](documentation/使用说明.md) · [下载 Skill](dist/AI_Video_Director_V1.0_Skill.zip) · [单文件版](portable/AI_Video_Director_V1.0_Portable.md)

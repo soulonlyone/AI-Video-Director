@@ -7,3 +7,4 @@ c96b5fc3d26eb1b0ff53a5a7a0465db7b405a49b195f94d764999929ea850cde  dist/ai-video-
 7394c001c5d74457f480b34f17a2936f9e7445bccff62db9ea1b8aad6e2f4d08  dist/ai-video-director-dsh-1.1.0-alpha.3.tgz
 6be10a220628b403304fe59ae13e6d8171001d5104e43fbfd14ee434fba61ac1  dist/ai-video-director-dsh-1.1.0-alpha.4.tgz
 b728b3dec690d9e18fb39d481e38f44cd2367aa1211d4e5383fd7045b0835e8d  dist/ai-video-director-dsh-1.1.0-alpha.4.1.tgz
+8a792f2ece461155572a081efb378b05f6db2383a783a980ea0a39c76598393d  dist/ai-video-director-dsh-1.1.0-alpha.4.2.tgz

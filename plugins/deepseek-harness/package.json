@@ -1,6 +1,6 @@
 {
   "name": "ai-video-director-dsh",
-  "version": "1.1.0-alpha.4.1",
+  "version": "1.1.0-alpha.4.2",
   "private": true,
   "description": "Experimental AI Video Director native DeepSeek Harness bundle",
   "type": "module",
@@ -16,7 +16,8 @@
     "README.md",
     "alpha4-creative.mjs",
     "alpha4-catalog.mjs",
-    "creative-benchmark.md"
+    "creative-benchmark.md",
+    "alpha42-dialogue.mjs"
   ],
   "dsh": {
     "bundle": {
@@ -33,6 +34,7 @@
     "test:live": "node test/live-alpha2.mjs",
     "test:live:alpha1": "node test/live-dsh.mjs",
     "test:live:production": "node test/live-production.mjs",
-    "test:live:creative": "node test/live-creative.mjs"
+    "test:live:creative": "node test/live-creative.mjs",
+    "test:live:dialogue": "node test/live-dialogue.mjs"
   }
 }

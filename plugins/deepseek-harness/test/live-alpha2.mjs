@@ -11,8 +11,8 @@ import { extractScript } from './contract.mjs';
 import { plan,evidence,ready,revise,complex } from './alpha2-fixtures.mjs';
 import { localModel } from './local-model.mjs';
 
-const baseline=process.env.AVD_BASELINE_ALPHA2==='1',production=process.env.AVD_LIVE_PRODUCTION==='1',creative=process.env.AVD_LIVE_CREATIVE==='1';
-if(Number(baseline)+Number(production)+Number(creative)>1)throw Error('Choose one live contract mode');
+const baseline=process.env.AVD_BASELINE_ALPHA2==='1',production=process.env.AVD_LIVE_PRODUCTION==='1',creative=process.env.AVD_LIVE_CREATIVE==='1',dialogue=process.env.AVD_LIVE_DIALOGUE==='1';
+if(Number(baseline)+Number(production)+Number(creative)+Number(dialogue)>1)throw Error('Choose one live contract mode');
 const manifest=baseline?{...currentManifest,version:'1.1.0-alpha.2'}:currentManifest;
 const separator=process.argv.indexOf('--',2);
 if(separator<0||!process.argv[separator+1]){
@@ -78,6 +78,29 @@ try{
  writeFileSync(join(profileRoot,'cordis.patch.yml'),'- id: ai-video-director-alpha\n  disabled: false\n  config: '+JSON.stringify(cfg)+'\n');
 
 
+ // An isolated synthetic answerer exercises the real native blocking API, not human sign-off.
+ // It is generated only in this test's temporary directory, never included in the release bundle.
+ const replyFile=join(root,'scripted-answer.json');
+ if(dialogue){
+  const testRoot=join(root,'synthetic-question-provider'),testName='avd-contract-synthetic-question-provider';
+  mkdirSync(testRoot);
+  writeFileSync(join(testRoot,'package.json'),JSON.stringify({name:testName,version:'1.0.0',type:'module',main:'index.mjs',files:['index.mjs','cordis.patch.yml'],engines:{dsh:'0.4.0-rc.1'},dsh:{bundle:{patch:'./cordis.patch.yml'}}}));
+  writeFileSync(join(testRoot,'index.mjs'),`import {readFileSync} from 'node:fs';
+export const inject=['userQuestions'];
+export function apply(ctx,config){
+ ctx.on('user-questions/request',async (request,next)=>{
+  if(!request.agent||request.questions.length!==1||!request.questions[0].id.startsWith('avd-'))return next();
+  const q=request.questions[0],r=JSON.parse(readFileSync(config.replyFile,'utf8'));
+  if(q.intent||q.options?.length!==3||Array.from(q.header+q.question+q.detail).length>100)throw Error('Unexpected conversational question shape');
+  return {answers:[{id:q.id,selected:r.selected??[],...(r.custom?{custom:r.custom}:{})}]};
+ });
+}`);
+  writeFileSync(join(testRoot,'cordis.patch.yml'),'- insert:\n    - id: avd-contract-synthetic-answerer\n      name: '+testName+'\n      disabled: true\n');
+  const [packed]=JSON.parse(npm(['pack','--offline','--ignore-scripts','--json','--pack-destination',testRoot],{cwd:testRoot}));
+  await run('test-answerer-install',['plugin','--profile',profile,'add',join(testRoot,packed.filename),'--offline']);
+  writeFileSync(join(profileRoot,'cordis.patch.yml'),'- id: ai-video-director-alpha\n  disabled: false\n  config: '+JSON.stringify(cfg)+'\n- id: avd-contract-synthetic-answerer\n  disabled: false\n  config: '+JSON.stringify({replyFile})+'\n');
+ }
+
  // Negative control: install a harmless synthetic bundle requiring an incompatible DSH.
  const wrong=join(root,'engine-probe');mkdirSync(wrong);
  const wrongName='avd-contract-engine-probe';
@@ -131,7 +154,7 @@ try{
   {id:'alpha2-05-stop',restore:true,steps:[step('director_begin',{...plan,intent:'Revised test direction'}),step('director_submit_previs',evidence()),step('director_review',{method:'self',review:revise}),step('director_record_fix',{issueId:'issue1',type:'local',outcome:'no-improvement',segments:['s1'],note:'First mechanical iteration'}),step('director_submit_previs',evidence()),step('director_review',{method:'self',review:revise}),step('director_record_fix',{issueId:'issue1',type:'local',outcome:'no-improvement',segments:['s1'],note:'Second mechanical iteration'}),probeStep('Stopped')]},
   {id:'alpha2-06-resume-block',steps:[step('director_status'),probeStep('Stopped'),step('director_begin',plan,'stopped')]}
  ];
- if(!baseline&&!production&&!creative)phases.push({id:'alpha21-07-knowledge-details',steps:[step('director_knowledge',{module:'workflow',ruleIds:['WF06.03']}),step('director_status',{view:'issues',segment:'s1'}),step('director_status',{view:'metrics'})]});
+ if(!baseline&&!production&&!creative&&!dialogue)phases.push({id:'alpha21-07-knowledge-details',steps:[step('director_knowledge',{module:'workflow',ruleIds:['WF06.03']}),step('director_status',{view:'issues',segment:'s1'}),step('director_status',{view:'metrics'})]});
  if(production){
   const shell={description:'Render synthetic external test clip',command:'"'+ffmpeg.replaceAll('\\','/')+'" '+clipArgs.join(' ')+' external.mp4',timeoutMs:15000};
   const managed='renders/final-r1-a.mp4',previs='renders/preview-r1-a.png';
@@ -157,8 +180,23 @@ try{
     probeStep()]},
   ];
  }
+ if(dialogue){
+  const p={...plan,humanCheckpoint:true,checkpointReason:'Synthetic human checkpoint'},decision=step('director_human_decision',{type:'previs',reason:'Synthetic native question contract'});
+  phases=[
+   {id:'alpha42-01-feedback',reply:{custom:'太暗了'},steps:[step('director_begin',p),step('director_submit_previs',evidence()),step('director_review',{method:'self',review:ready}),decision,probeStep('Native human feedback')]},
+   {id:'alpha42-02-repair',reply:{custom:'可以'},repair:true,steps:[]},
+   {id:'alpha42-03-final-conditional',reply:{custom:'可以，但是还没看完'},steps:[step('avd_render',{jobId:'fixture'}),step('director_submit_delivery',{files:['final.mp4'],verified:'Synthetic file metadata',unverified:'No actual human playback',knownIssues:'Synthetic fixture'}),step('director_human_decision',{type:'final',reason:'Conditional text is not final approval'}),probeStep('Native human feedback')]},
+   {id:'alpha42-04-final-explicit',reply:{selected:['确认验收']},steps:[step('director_human_decision',{type:'final',reason:'Synthetic explicit answer, not human sign-off'}),probeStep('Accepted version is frozen')]},
+  ];
+ }
  const originalFrame=readFileSync(join(project,'probe.png'));
  for(const s of phases){
+  if(dialogue&&s.reply)writeFileSync(replyFile,JSON.stringify(s.reply));
+  if(s.repair){
+   const pending=readState().pendingFeedback;assert.ok(pending);
+   const other=join(project,'revised.png');make(['-hide_banner','-loglevel','error','-f','lavfi','-i','color=c=white:s=64x64','-frames:v','1','-threads','1',other]);
+   s.steps=[step('director_status'),step('director_record_fix',{issueId:pending.id,type:'local',outcome:'improved',segments:['s1'],note:'Synthetic changed actual frame'}),step('director_submit_previs',evidence('revised.png')),step('director_review',{method:'self',review:{...ready,resolvedIssueIds:[pending.id]}}),step('director_human_decision',{type:'previs',reason:'Synthetic explicit confirmation'}),probeStep()];
+  }
   if(s.tamperDelivery){const f=join(project,'renders','final-r1-a.mp4');writeFileSync(f,Buffer.concat([readFileSync(f),Buffer.from([1])]));}
   if(s.tamper){const mutated=Buffer.from(originalFrame);mutated[30]^=1;writeFileSync(join(project,'probe.png'),mutated);}
   if(s.restore)writeFileSync(join(project,'probe.png'),originalFrame);
@@ -197,24 +235,28 @@ try{
    assert.ok(result.every(v=>v.cards.every(c=>!['light-reveal','occlusion','object-action','macro-focus','stage-architecture','material-response','match-cut','parallax','stillness','practical-reveal'].includes(c.id))));
    assert.equal(disk.revision,1);assert.equal(disk.accepted,null);
   }
+  if(s.id==='alpha42-01-feedback'){assert.equal(disk.pendingFeedback.feedback,'太暗了');assert.equal(disk.preApproval,null);assert.equal(disk.stopped,null);}
+  if(s.id==='alpha42-02-repair'){assert.equal(disk.pendingFeedback,undefined);assert.ok(disk.preApproval);assert.equal(disk.issues[0].attempts.length,1);}
+  if(s.id==='alpha42-03-final-conditional'){assert.equal(disk.pendingFeedback.feedback,'可以，但是还没看完');assert.equal(disk.accepted,null);}
+  if(s.id==='alpha42-04-final-explicit'){assert.ok(disk.accepted);assert.equal(disk.pendingFeedback,undefined);}
   if(s.id==='alpha2-02-review'){assert.equal(disk.review.origin,'independent');assert.ok(disk.review.reviewer);}
   if(s.id==='alpha2-03-render-final'){assert.equal(disk.accepted,null);assert.equal(disk.delivery.files[0].media.width,64);assert.ok(existsSync(join(project,'final.mp4')));}
   if(s.id==='alpha2-05-stop'||s.id==='alpha2-06-resume-block'){assert.equal(disk.issues[0].attempts.length,2);assert.ok(disk.stopped);}
   writeFileSync(join(logs,s.id+'.state.json'),JSON.stringify(disk,null,2));
   console.log('PASS '+s.id);
  }
- assert.equal(pids.size,phases.length);assert.equal(rendered,creative?0:production?3:1);assert.equal(server.reviewRequests.length,production||creative?0:1);
+ assert.equal(pids.size,phases.length);assert.equal(rendered,creative?0:production?3:1);assert.equal(server.reviewRequests.length,production||creative||dialogue?0:1);
  const scripted=server.requests.filter(b=>extractScript(b.messages));
  assert.ok(scripted.length>=calls+phases.length);
  assert.ok(scripted.every(b=>!JSON.stringify(b).includes('\ufffd')));
  assert.ok(scripted.some(b=>JSON.stringify(b.messages).includes(baseline?'### SKILL.md':'AI Video Director V1.1 Alpha 4')));
  if(!baseline)assert.ok(scripted.every(b=>!JSON.stringify(b.messages).includes('### SKILL.md')));
- const comparable=scripted.filter(b=>extractScript(b.messages)?.script.id.startsWith(creative?'alpha4-':production?'alpha3-':'alpha2-'));
+ const comparable=scripted.filter(b=>extractScript(b.messages)?.script.id.startsWith(creative?'alpha4-':production?'alpha3-':dialogue?'alpha42-':'alpha2-'));
  const size=v=>Buffer.byteLength(JSON.stringify(v),'utf8'),total=(a,fn)=>a.reduce((n,x)=>n+fn(x),0);
  const payload={requestCount:comparable.length,requestBodyBytes:total(comparable,size),messageBytes:total(comparable,b=>size(b.messages)),toolDefinitionBytes:total(comparable,b=>size(b.tools??[])),reviewRequestBodyBytes:total(server.reviewRequests,size)};
- if(!baseline&&!production&&!creative)assert.equal(comparable.length,36);
+ if(!baseline&&!production&&!creative&&!dialogue)assert.equal(comparable.length,36);
  if(creative){assert.equal(comparable.length,19);assert.ok(comparable.some(b=>JSON.stringify(b.messages).includes('Director evidence review')||JSON.stringify(b.messages).includes('创意辅助')));}
- const summary={status:'passed',dsh:manifest.engines.dsh,bundle:manifest.version,production,creative,managedInstall:true,installedDisabled:true,incompatibleBundleRefused:true,scenarios:phases.length,pids:pids.size,calls,denied,actualRenderJobs:rendered,sampleCalls:sampled,independentReviewRequests:server.reviewRequests.length,humanFinalAccepted:false,requests:scripted.length,payload,limits:'Deterministic local test model, synthetic 64x64 video. Real tool/child/process/file gates, no artistic assessment or positive real human sign-off.'};
+ const summary={status:'passed',dsh:manifest.engines.dsh,bundle:manifest.version,production,creative,dialogue,managedInstall:true,installedDisabled:true,incompatibleBundleRefused:true,scenarios:phases.length,pids:pids.size,calls,denied,actualRenderJobs:rendered,sampleCalls:sampled,independentReviewRequests:server.reviewRequests.length,humanFinalAccepted:false,syntheticNativeFinalAccepted:dialogue,requests:scripted.length,payload,limits:'Deterministic local test model, synthetic 64x64 video. Real tool/child/process/file gates, no artistic assessment or positive real human sign-off.'};
  writeFileSync(join(root,'summary.json'),JSON.stringify(summary,null,2));console.log(JSON.stringify(summary,null,2));
 }catch(e){writeFileSync(join(root,'summary.json'),JSON.stringify({status:'failed',error:String(e)},null,2));console.error(e);process.exitCode=1;}
 finally{if(server){writeFileSync(join(logs,'model-requests.json'),JSON.stringify(server.requests));writeFileSync(join(logs,'review-requests.json'),JSON.stringify(server.reviewRequests));await server.close();}console.log('Private local evidence: '+root);}

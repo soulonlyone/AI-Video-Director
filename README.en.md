@@ -1,6 +1,6 @@
 # AI Video Director Skill
 
-> **V1.1 Alpha 4.1 development branch:** [DSH creative assistance and production runtime](plugins/deepseek-harness/README.md) · [Bundle tarball](dist/ai-video-director-dsh-1.1.0-alpha.4.1.tgz). 38 original craft options mapped to media, expressive goals, optional genre hints and tool families (not restricted to technology or products), evidence-based creative review, and existing Alpha 3 gates and short approvals. No fixed artistic template or additional approval gate; real creative quality awaits human A/B testing.
+> **V1.1 Alpha 4.2 development branch:** [Native DSH director plugin](plugins/deepseek-harness/README.md) · [Bundle tarball](dist/ai-video-director-dsh-1.1.0-alpha.4.2.tgz). Conversational review by default: show real work first, ask one necessary decision, accept native free-text feedback, and repair only the affected scope. Retains Alpha 4.1’s 38 domain-neutral craft options, compact context, production gates and final human acceptance.
 
 **V1.0 · Engine-agnostic AI video direction for agentic workflows**
 

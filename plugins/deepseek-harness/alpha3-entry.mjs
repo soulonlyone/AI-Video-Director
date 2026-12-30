@@ -3,6 +3,7 @@ import {createDirector} from './alpha2-core.mjs';
 import {randomUUID} from 'node:crypto';
 import {createShellPolicy,createJournal,shortApproval} from './alpha3-production.mjs';
 import {createKnowledge,knowledgeIds,statusViews,compactStatus,selectStatus,compactSection,reviewPacket,createMetrics} from './alpha21-context.mjs';
+import {dialogueQuestion,dialogueChoices,interpretDialogue,isRoutine} from './alpha42-dialogue.mjs';
 import {creativeConfig,creativeQuery,creativePrompt,planCue,studyPacket,media,goals,engines,channels,topics} from './alpha4-creative.mjs';
 export const name='ai-video-director';
 export const inject=['tools','systemPrompt','userQuestions','subagents'];
@@ -35,12 +36,14 @@ function parseReview(result){
  return JSON.parse(cleaned);
 }
 export function apply(ctx,config){
+ const approvalStyle=config?.approvalStyle??'compact';if(!['compact','conversation'].includes(approvalStyle))throw Error('Invalid approvalStyle');
+ const conversation=approvalStyle==='conversation';
  const creative=creativeConfig({...config,creativeAssist:config?.creativeAssist??'off'}),alpha4=config?.creativeAssist!==undefined;
  if(typeof ctx.tools?.guard!=='function'||typeof ctx.tools?.register!=='function'||typeof ctx.systemPrompt?.section!=='function'||typeof ctx.userQuestions?.ask!=='function'||typeof ctx.subagents?.rootOf!=='function')throw Error('Alpha 3 requires actual DSH tool, prompt, human-question and subagent services');
  const knowledgeRoot=config?.knowledgeRoot??fileURLToPath(new URL('../../ai-video-director/',import.meta.url));
  const core=createDirector({...config,knowledgeRoot}),knowledge=createKnowledge(knowledgeRoot),metrics=createMetrics(),policy=createShellPolicy(config?.shellPolicy),journal=createJournal(core.root);
  const output={schema:{type:'object'},render:(_args,v)=>{const text=JSON.stringify(v);metrics.tool(text);return [{type:'text',text}];}};
- const summarize=(v,showCue=false)=>{if(v?.state&&v.phase){metrics.stage(v.phase);const cue=alpha4&&showCue&&v.phase==='planning/previs'?planCue(v.state.plan,creative,v.state.issues.filter(i=>i.open).length):null;return {...compactStatus(v),...(cue?{creativeCue:cue}:{}),...(v.renderProfiles.length?{renderProfiles:v.renderProfiles.map(({id,role,kind})=>({id,role,kind}))}:{}),requireManagedDelivery:v.requireManagedDelivery};}return v;};
+ const summarize=(v,showCue=false)=>{if(v?.state&&v.phase){metrics.stage(v.phase);const cue=alpha4&&showCue&&v.phase==='planning/previs'?planCue(v.state.plan,creative,v.state.issues.filter(i=>i.open).length):null;return {...compactStatus(v),...(cue?{creativeCue:cue}:{}),...(v.humanReply?{humanReply:v.humanReply}:{}),...(v.renderProfiles.length?{renderProfiles:v.renderProfiles.map(({id,role,kind})=>({id,role,kind}))}:{}),requireManagedDelivery:v.requireManagedDelivery};}return v;};
  function rootOnly(exec){if(!exec?.agent||ctx.subagents.rootOf(exec.agent)!==exec.agent)throw Error('Only the live root project agent may perform this action');return exec.agent;}
  function tool(name,description,parameters,execute,readOnly=false,compact=true){
   ctx.tools.register({name,description,parameters,output,async execute(args,exec){if(!readOnly)rootOnly(exec);const v=await execute(args,exec);return compact?summarize(v,['director_begin','director_request_plan_change'].includes(name)):v;}});
@@ -49,13 +52,21 @@ export function apply(ctx,config){
   const agent=rootOnly(exec),qid='avd-'+randomUUID(),approve='确认此范围',reject='要求修订或拒绝';
   if(typeof reason!=='string'||!reason.trim()||reason.length>6000)throw Error('Approval reason required (max 6000 characters; prefer concise recommendation)');
   const reportPath='.director/approval-'+qid.slice(4)+'.json';
-  const presentation=shortApproval(type,req,reason,qid.slice(4));
-  const question={id:qid,...presentation,options:[{label:approve,description:'当前版本'},{label:reject,description:'调整或停止'}],intent:{kind:'approval',approve,reject}};
+  const natural=conversation&&isRoutine(type),presentation=natural?dialogueQuestion(type,req,qid.slice(4)):shortApproval(type,req,reason,qid.slice(4));
+  const choices=natural?dialogueChoices(type):null;
+  const question=natural?{id:qid,...presentation,options:[{label:choices.approve},{label:choices.revise},{label:choices.pause}]}:{id:qid,...presentation,options:[{label:approve,description:'当前版本'},{label:reject,description:'调整或停止'}],intent:{kind:'approval',approve,reject}};
   core.saveApprovalReport(qid,{type,request:req,reason,presentation,createdAt:new Date().toISOString()});
   metrics.approval(JSON.stringify(presentation));
   const answer=await ctx.userQuestions.ask({agent,signal:exec.signal,questions:[question]});
-  const record=answer?.answers?.find(a=>a.id===qid);if(!record||record.selected?.length!==1||record.custom||![approve,reject].includes(record.selected[0]))throw Error('No explicit native human decision; no approval recorded');
-  return {accepted:record.selected[0]===approve,receipt:{source:'dsh-userQuestions.ask',questionId:qid,callId:String(exec.callId),sessionId:String(agent.id),decision:record.selected[0],reportPath,at:new Date().toISOString()}};
+  exec.signal?.throwIfAborted();
+  let response;
+  if(natural)response=interpretDialogue(type,answer,qid);
+  else{
+   const record=answer?.answers?.find(a=>a.id===qid);if(!record||record.selected?.length!==1||record.custom||![approve,reject].includes(record.selected[0]))throw Error('No explicit native human decision; no approval recorded');
+   response={action:record.selected[0]===approve?'approve':'pause',value:record.selected[0]};
+  }
+  const receipt={source:'dsh-userQuestions.ask',questionId:qid,callId:String(exec.callId),sessionId:String(agent.id),decision:response.value,reportPath,at:new Date().toISOString()};
+  return {accepted:response.action==='approve',action:response.action,feedback:response.feedback,receipt};
  }
  tool('director_status','Read compact status; explicit views recover exact project details. approval view opens report by ID, only if requested or necessary for informed scope. metrics counts plugin bytes.',object({view:enumOf(...statusViews,'approval'),segment:string('Optional stable segment ID for scoped plan/evidence/issues'),reportId:string('Optional displayed approval detail ID; only with approval view')},[]),a=>{
   if(a?.view==='metrics')return metrics.read();if(a?.view==='approval')return core.readApprovalReport(a.reportId);
@@ -85,10 +96,12 @@ export function apply(ctx,config){
    return core.putReview(verdict,'independent',r.binding,String(child.childId));
   }finally{signal.removeEventListener('abort',dispose);if(child)await child.dispose();}
  });
- tool('director_record_fix','Record one actual scoped fix and outcome against open issue ID; reuse unchanged evidence; WF06 stops autonomous iteration at existing limits.',object({issueId:string('Existing issue ID'),type:enumOf('local','core'),outcome:enumOf('improved','no-improvement'),segments:array(string('Affected segment IDs'),1),note:string('Actual change, evidence results and residual problem')}),a=>core.fix(a));
+ tool('director_record_fix','Record one actual scoped fix and outcome against open or pending native feedback issue ID; reuse unchanged evidence; WF06 stops autonomous iteration at existing limits.',object({issueId:string('Existing issue ID'),type:enumOf('local','core'),outcome:enumOf('improved','no-improvement'),segments:array(string('Affected segment IDs'),1),note:string('Actual change, evidence results and residual problem')}),a=>core.fix(a));
  tool('director_submit_delivery','Record real rendered video file(s), actual verification, known problems and unverified limitations. Does not grant final acceptance.',object({files:array(string('Actual project-relative video'),1),verified:string('Verified facts/engineering/observations'),unverified:string('Unverified vision/hearing'),knownIssues:string('Known limitations, remaining defects')}),a=>core.delivery(a));
  tool('director_human_decision','Ask the actual DSH user through its native question service; no approve flag or text can impersonate a human. Final acceptance is bound to exact files. Resume/reopen only by human.',object({type:enumOf('previs','final','resume','reopen'),reason:string('Concise decision and recommendation; for significant change/resume include scope, impact, options and cost')}),async(a,exec)=>{
-  const req=core.approvalRequest(a.type);if(a.type==='previs'&&!req.required)throw Error('No human previs approval needed; continue within existing authority. If user explicitly requires a checkpoint, record it in the plan.');const r=await ask(exec,a.type,req,a.reason);return core.applyHuman(a.type,req,r.accepted,r.receipt);
+  const req=core.approvalRequest(a.type);if(a.type==='previs'&&!req.required)throw Error('No human previs approval needed; continue within existing authority. If user explicitly requires a checkpoint, record it in the plan.');const r=await ask(exec,a.type,req,a.reason);
+  if(r.action==='feedback'||r.action==='revise')return core.applyHumanFeedback(a.type,req,r.feedback??null,r.receipt);
+  return core.applyHuman(a.type,req,r.accepted,r.receipt);
  });
  if(core.probe)tool('avd_probe_render','Mechanical gate probe only; no media produced.',object({}),()=>({probe:true,executed:true,message:'Probe executed; no media was rendered.'}));
  if(core.jobIds.length)tool('avd_render','Run an exact operator-configured render job with fixed executable/arguments. No arbitrary shell or model-supplied command.',object({jobId:{type:'string',enum:core.jobIds}}),(a,exec)=>core.render(a.jobId,exec.signal));
@@ -128,7 +141,7 @@ export function apply(ctx,config){
  });
  ctx.systemPrompt.section({name:alpha4?'director:execution-alpha4':'director:execution-alpha3',order:900,interpolate:false,text:()=>{
   const s=core.status();metrics.stage(s.phase);
-  const content=compactSection(s).replace('Alpha 2.1',alpha4?'Alpha 4.1':'Alpha 3').replace('常规只说明需决定事项、推荐、重要未验/缺陷及文件，约150字以内（不含文件路径）','常规只展示实际作品，原生审批卡提供决定；不要另写分析或方案汇报，聊天附言最多一句（30字以内）')+'\n生产：'+(core.previewProfileIds.length?'预演用 avd_render_previs；':'')+(core.formalProfileIds.length?'正式渲染用 avd_render_version（选择配置ID和新版本）；':'')+(core.canSample?'按实际风险用 director_sample_media 抽取少量真实静帧，不冒充连续视听；':'')+(policy.enabled?'遵守已配置的终端签名门禁；':'')+'用 director_production_report 按需复盘，禁止绕过正式门禁。审批卡总正文硬上限100字（重大变更/续作160字）；看到先看详情#ID时，用 director_status(view:"approval",reportId:ID) 读取完整范围。先用实际作品/必要差异确认知情，不要重复输出报告。';
-  const extra=creativePrompt(s,creative);const combined=extra?content+'\n'+extra:content;metrics.prompt(combined);return combined;
+  const content=compactSection(s).replace('Alpha 2.1',alpha4?(conversation?'Alpha 4.2':'Alpha 4.1'):'Alpha 3').replace('常规只说明需决定事项、推荐、重要未验/缺陷及文件，约150字以内（不含文件路径）','常规只展示实际作品，原生审批卡提供决定；不要另写分析或方案汇报，聊天附言最多一句（30字以内）')+'\n生产：'+(core.previewProfileIds.length?'预演用 avd_render_previs；':'')+(core.formalProfileIds.length?'正式渲染用 avd_render_version（选择配置ID和新版本）；':'')+(core.canSample?'按实际风险用 director_sample_media 抽取少量真实静帧，不冒充连续视听；':'')+(policy.enabled?'遵守已配置的终端签名门禁；':'')+'用 director_production_report 按需复盘，禁止绕过正式门禁。审批卡总正文硬上限100字（重大变更/续作160字）；看到先看详情#ID时，用 director_status(view:"approval",reportId:ID) 读取完整范围。先用实际作品/必要差异确认知情，不要重复输出报告。';
+  const extra=creativePrompt(s,creative);const dialogue=conversation?'\n交互：一次只问一个必要决定，先实际作品，直接用一句自然问话；原生普通预演/终验可自由输入，或明确确认、想调整、先暂停。原生反馈不等于批准。已有回复不重问；具体修改按现有权限与预算局部修，用 director_record_fix(issueId) 记录实际变更并补新证据，反馈不明确只在聊天中问一句，不另写汇报；收到问话或条件回复先澄清，不擅自改动或验收；用户要求暂停则停止。重大变更/续作仍完整范围原生确认。':'';const combined=(extra?content+'\n'+extra:content)+dialogue;metrics.prompt(combined);return combined;
  }});
 }

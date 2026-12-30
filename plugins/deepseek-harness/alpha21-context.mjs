@@ -20,7 +20,7 @@ const chars=x=>Array.from(String(x??''));
 export const brief=(value,limit)=>{const a=chars(value);return a.length<=limit?a.join(''):a.slice(0,limit).join('')+'…[详见原文]';};
 const line=(s,n)=>brief(String(s??'').replace(/\s+/g,' ').trim(),n);
 const slice=(a,n)=>({items:a.slice(0,n),total:a.length,omitted:Math.max(0,a.length-n)});
-const phaseStage=p=>p==='setup'?'setup':p==='planning/previs'?'previs':p==='review'?'review':p==='awaiting-previs-authorization'?'approval':p==='render-ready'||p==='rendering'?'production':p==='awaiting-final-human'?'delivery':p==='human-intervention'?'stopped':'accepted';
+const phaseStage=p=>p==='setup'?'setup':p==='planning/previs'?'previs':p==='review'?'review':p==='awaiting-previs-authorization'?'approval':p==='awaiting-human-feedback'?'feedback':p==='render-ready'||p==='rendering'?'production':p==='awaiting-final-human'?'delivery':p==='human-intervention'?'stopped':'accepted';
 const CORE=[
  'AI Video Director V1.1 Alpha 2.1 | V1.0 权威规则不变。先理解目标、脚本、事实、段落意义→创意→工具；画面补充/延伸/反衬/解释旁白，优先场景、行为、物体关系，适当允许直接文字图解。L3+L4 偏L4，表达自由、内容边界严格。以现有人类艺术/摄影/声音实践提炼语言，不照搬，不以配色表、炫技或蓝粒子替代实际效果。DC01/03/05/07–12。',
  'DC02/04/06：自主、协作、执行三模式；意图不明默认协作；已授权低风险判断自行完成，跨权限/锁定内容/不可逆/超预算才询问，重要协作决策请人类。P0事实/权利/锁定>P1用户>P2导演>P3技术。支持按段落动态调整，不扩大授权。复杂选择对比实质不同路径、推荐，简单可单路径。',
@@ -36,6 +36,7 @@ const STAGES={
  previs:['叙事：段落行为与因果、身份/母题连续；美术：主体、层级、光色空间和材质以真实样张验证。镜头：主体运动、相机/观察变化、遮挡揭示各有动机，避免机械平移；按题材选择合理性。运动：起止、力度、层次与停顿服务动作。剪辑：切点/声桥/留白按意义组织；声音：保真、情感、层次、授权。低成本优先验证最大返工风险。','story/art/camera/motion/editing/sound/antiAI'],
  review:['审实际证据位置、范围与版本，先事实/锁定/交付，再美术、镜头、动作、剪辑、声音与连续性；查实际症状与根因，不贴标签。明确可验证与未验证；重要未知升级。修订同问题用稳定ID，只改必要段落。','quality/antiAI/camera/motion/editing/sound'],
  approval:['只在现有门禁或授权边界要求时确认，提供实际预演、推荐与未验证范围；不让用户代替导演判断可逆细节。','core/quality/workflow'],
+ feedback:['真实人类反馈未批准。明确意见按权限用原 issueId 局部返工并验证新证据；不明确只问一句，若只是提问则回答。仅在用户要求重新确认原样时重新调用原生确认。','core/quality/workflow'],
  production:['遵守已选方向和有效预演，低成本技术实现、局部复用、锁定和规格验证。不要为了技术复杂度重做已有效成果。','tech/workflow/camera/motion/editing/sound'],
  delivery:['终检实际输出、内容、声画、衔接、规格和可编辑性；显式列未感知部分与已知缺陷。先交付可观看成片，再问人类验收。','quality/workflow/sound/editing'],
  stopped:['停止受影响工作，保留最佳输出和已尝试证据；提出可行选项、代价、推荐，等待人类授权；不要无限审查。','workflow/core/quality'],
@@ -74,6 +75,7 @@ export function compactStatus(status){
    evidenceCount:s.evidence.length,segments:p.segments.length,risks:p.risks.length,
    needsHumanPrevis:status.blockers.some(x=>x.includes('Native human decision')),
    review:s.review?{origin:s.review.origin,decision:s.review.decision,unverified:brief(s.review.unverified,120)}:null,
+   ...(s.pendingFeedback?{pendingFeedback:{id:s.pendingFeedback.id,type:s.pendingFeedback.type,feedback:brief(s.pendingFeedback.feedback??'待说明修改意见',120)}}:{}),
    openIssues:slice(s.issues.filter(i=>i.open).map(i=>({id:i.id,segment:i.segment,symptom:brief(i.symptom,80),attempts:i.attempts.length,localBudget:i.localBudget,noImproveBudget:i.noImproveBudget})),3),
    coreRebuilds:s.coreRebuilds,coreBudget:s.coreBudget,
    stopped:s.stopped?{reason:brief(s.stopped.reason,200),issue:s.stopped.issue}:null,
@@ -91,7 +93,7 @@ export function selectStatus(status,{view='summary',segment}={}){
  const scope={phase:status.phase,revision:s.revision,...(segment?{segment}:{})};
  if(view==='plan')return {...scope,plan:s.plan&&segment?{...s.plan,segments:s.plan.segments.filter(x=>x.id===segment),risks:s.plan.risks.filter(x=>x.segment===segment),...(s.plan.creativeStudy?{creativeStudy:s.plan.creativeStudy.filter(x=>x.segment===segment)}:{})}:s.plan};
  if(view==='evidence')return {...scope,evidence:s.evidence.filter(x=>!segment||x.segment===segment),review:s.review,preApproval:s.preApproval};
- if(view==='issues')return {...scope,issues:s.issues.filter(x=>!segment||x.segment===segment||x.segment==='project'),coreRebuilds:s.coreRebuilds,coreBudget:s.coreBudget,stopped:s.stopped};
+ if(view==='issues')return {...scope,issues:s.issues.filter(x=>!segment||x.segment===segment||x.segment==='project'),coreRebuilds:s.coreRebuilds,coreBudget:s.coreBudget,stopped:s.stopped,...(s.pendingFeedback?{pendingFeedback:s.pendingFeedback}:{})};
  return {...scope,delivery:s.delivery,accepted:s.accepted,outputHistory:s.outputHistory};
 }
 export function compactSection(status){

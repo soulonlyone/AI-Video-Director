@@ -16,7 +16,7 @@ const MEDIA={mg:'media-mg-animation.md',generated:'media-generative-video.md','3
 const MODES=['collaborative','execution','autonomous'];
 const TYPES=['frame','clip','audio','source','delivery'];
 const LIMIT={frame:20*1024**2,clip:128*1024**2,audio:128*1024**2,source:256*1024**2,delivery:2*1024**3};
-const PROBE='avd_probe_render',RENDER='avd_render';
+const PROBE='avd_probe_render',RENDER='avd_render',FEEDBACK_BLOCK='Native human feedback awaits a revision or explicit unchanged-version confirmation';
 const defaultState=()=>({schema:2,revision:0,plan:null,evidence:[],review:null,preApproval:null,delivery:null,accepted:null,issues:[],coreRebuilds:0,coreBudget:2,stopped:null,activeRender:null,outputHistory:[],history:[]});
 const targetFingerprint=s=>hashObject({revision:s.revision,plan:s.plan,evidence:s.evidence});
 const outputsFingerprint=s=>hashObject({target:targetFingerprint(s),delivery:s.delivery});
@@ -61,6 +61,7 @@ function validateStored(s){
   if(p.creativeStudy!==undefined&&(!Array.isArray(p.creativeStudy)||p.creativeStudy.length>3||p.creativeStudy.some(x=>!p.segments.some(g=>g.id===x.segment)||['basis','change','implementation','test'].some(k=>typeof x[k]!=='string'||!x[k].trim()||x[k].length>(k==='test'?300:400)))||new Set(p.creativeStudy.map(x=>x.segment)).size!==p.creativeStudy.length))throw Error('Corrupt creative study');
   for(const r of s.evidence)if(!Array.isArray(r.riskIds)||typeof r.segment!=='string')throw Error('Corrupt evidence scope');
  }else if(s.revision!==0||s.evidence.length||s.review||s.delivery||s.accepted)throw Error('Unexpected state without plan');
+ if(s.pendingFeedback!==undefined&&(!s.pendingFeedback||typeof s.pendingFeedback.id!=='string'||!['previs','final'].includes(s.pendingFeedback.type)||typeof s.pendingFeedback.binding!=='string'||!Array.isArray(s.pendingFeedback.basisEvidence)||s.pendingFeedback.basisEvidence.length>128||typeof s.pendingFeedback.receipt!=='object'))throw Error('Corrupt pending human feedback');
  for(const i of s.issues)if(typeof i.id!=='string'||!Array.isArray(i.attempts)||!Number.isInteger(i.localBudget)||i.localBudget<3||!Number.isInteger(i.noImproveBudget)||i.noImproveBudget<2)throw Error('Corrupt issue');
  return s;
 }
@@ -147,13 +148,13 @@ export function createDirector(config){
  };
  function phase(s){
   if(s.stopped)return 'human-intervention';if(s.accepted)return s.delivery&&s.delivery.files.every(matches)&&evidenceOk(s)&&sourceOk(s)&&s.accepted.binding===outputsFingerprint(s)?'human-accepted':'accepted-version-stale';
-  if(s.activeRender)return 'rendering';if(!s.plan)return 'setup';if(needs(s).length)return 'planning/previs';
+  if(s.activeRender)return 'rendering';if(s.pendingFeedback)return 'awaiting-human-feedback';if(!s.plan)return 'setup';if(needs(s).length)return 'planning/previs';
   if(!s.review||s.review.binding!==targetFingerprint(s)||s.review.decision!=='ready')return 'review';
   if(renderReasons(s).length)return 'awaiting-previs-authorization';if(s.delivery)return 'awaiting-final-human';
   return 'render-ready';
  }
  function renderReasons(s){
-  const errors=needs(s);if(s.stopped)errors.push('Stopped; human intervention required');if(s.activeRender)errors.push('Render is active or interrupted');
+  const errors=needs(s);if(s.pendingFeedback)errors.push(FEEDBACK_BLOCK);if(s.stopped)errors.push('Stopped; human intervention required');if(s.activeRender)errors.push('Render is active or interrupted');
   if(s.accepted)errors.push('Accepted version is frozen; request human reopen');
   if(s.issues.some(i=>i.open))errors.push('Unresolved issue(s)');
   const binding=targetFingerprint(s);
@@ -219,7 +220,13 @@ export function createDirector(config){
    if(r.decision==='ready'){
     // A ready decision must explicitly address recorded open issues.
     const addressed=list(a.resolvedIssueIds??[],'resolved issues',0,128).map(id);
-    for(const i of s.issues)if(i.open&&addressed.includes(i.id))i.open=false;
+    for(const i of s.issues)if(i.open&&addressed.includes(i.id)){
+     if(i.feedbackBasis){
+      const last=i.attempts.at(-1);
+      if(!last||!s.evidence.some(e=>last.segments.includes(e.segment)&&!i.feedbackBasis.some(b=>b.segment===e.segment&&b.kind===e.kind&&b.sha256===e.sha256)))throw Error('Human feedback repair requires changed actual evidence in an affected segment');
+     }
+     i.open=false;
+    }
     if(s.issues.some(i=>i.open))throw Error('Ready review must explicitly resolve all open issues with current evidence');
    }
    s.review={...r,origin,reviewer,binding,observedAt:new Date().toISOString()};s.preApproval=null;s.delivery=null;s.accepted=null;
@@ -229,7 +236,16 @@ export function createDirector(config){
  }
  function fix(a){
   write(s=>{
-   checkMutable(s);const i=s.issues.find(x=>x.id===id(a.issueId)&&x.open);if(!i)throw Error('Unknown or resolved issue');
+   checkMutable(s);const issueId=id(a.issueId),pending=s.pendingFeedback?.id===issueId?s.pendingFeedback:null;
+   if(pending){
+    let issue=s.issues.find(x=>x.id===issueId);
+    const symptom=pending.feedback??'Human requested adjustment; clarify the actual change before fixing';
+    if(!issue){if(s.issues.length>=128)throw Error('Issue ledger limit');issue={id:issueId,segment:'project',symptom,recommendation:'Scoped repair within existing authority; validate new evidence',open:true,createdRevision:pending.revision,attempts:[],localBudget:3,noImproveBudget:2};s.issues.push(issue);}
+    else{issue.open=true;issue.symptom=symptom;}
+    issue.feedbackBasis=pending.basisEvidence;
+    if(pending.type==='final')issue.feedbackDelivery=pending.basisDelivery;
+   }
+   const i=s.issues.find(x=>x.id===issueId&&x.open);if(!i)throw Error('Unknown or resolved issue');
    const type=one(a.type,['local','core'],'iteration kind'),outcome=one(a.outcome,['improved','no-improvement'],'iteration outcome');
    if(type==='core'&&(s.revision<=i.createdRevision||i.attempts.some(x=>x.type==='core'&&x.revision===s.revision)))throw Error('Record core outcome only after a distinct director plan revision; core budget is counted by begin');
    const previousLocal=i.attempts.filter(x=>x.type==='local').length;let previousStreak=0;for(const x of [...i.attempts].reverse()){if(x.outcome!=='no-improvement')break;previousStreak++;}
@@ -238,7 +254,7 @@ export function createDirector(config){
    const targets=uniq(list(a.segments,'affected segments',1,100).map(id),'segment');
    if(i.segment!=='project'&&!targets.includes(i.segment))throw Error('Fix must cover issue segment');
    if(targets.some(x=>!s.plan.segments.some(k=>k.id===x)))throw Error('Unknown affected segment');
-   i.attempts.push({type,outcome,note,segments:targets,revision:s.revision,at:new Date().toISOString()});
+   i.attempts.push({type,outcome,note,segments:targets,revision:s.revision,at:new Date().toISOString()});if(pending)delete s.pendingFeedback;
    const local=i.attempts.filter(x=>x.type==='local').length;
    let streak=0;for(const x of [...i.attempts].reverse()){if(x.outcome!=='no-improvement')break;streak++;}
    s.evidence=s.evidence.filter(e=>!targets.includes(e.segment));resetReview(s);
@@ -259,14 +275,19 @@ export function createDirector(config){
   write(s=>{
    checkMutable(s);const reasons=renderReasons(s);if(reasons.length)throw Error('Delivery blocked: '+reasons.join('; '));
    const files=list(a.files,'delivery files',1,12).map(p=>inspect(p,'delivery'));uniq(files.map(f=>f.path),'delivery file');requireProvenance(s,files);
+   for(const i of s.issues)if(i.feedbackDelivery?.length&&s.history.findLastIndex(h=>h.event==='fix'&&h.issue===i.id)>s.history.findLastIndex(h=>h.event==='human-decision'&&h.type==='final'&&h.accepted)&&!files.some(f=>!i.feedbackDelivery.includes(f.sha256)))throw Error('Human final feedback repair requires changed actual delivery content');
    s.delivery={files,verified:text(a.verified,'actually checked'),unverified:text(a.unverified,'not checked'),knownIssues:text(a.knownIssues,'known issues'),binding:targetFingerprint(s)};
    s.accepted=null;audit(s,'delivery',{files:files.map(f=>f.path)});
   });return status();
  }
  function approvalRequest(type){
   const s=read();
+  if(s.pendingFeedback&&['previs','final'].includes(type)){
+   const current=type==='previs'?targetFingerprint(s):outputsFingerprint(s);
+   if(s.pendingFeedback.type!==type||s.pendingFeedback.binding!==current)throw Error('Record the pending native feedback fix before approval of changed work');
+  }
   if(type==='previs'){checkMutable(s);if(needs(s).length||s.review?.binding!==targetFingerprint(s)||s.review?.decision!=='ready'||s.issues.some(i=>i.open))throw Error('Finish current review before requesting authorization');if(s.preApproval?.binding===targetFingerprint(s))throw Error('Already authorized for current evidence');return {revision:s.revision,required:!!(s.plan.humanCheckpoint||s.plan.complexity==='complex'&&s.review?.origin!=='independent'),stamp:stateFingerprint(s),binding:targetFingerprint(s),detail:{plan:s.plan.intent,selected:s.plan.paths.find(p=>p.id===s.plan.selected),artDirection:s.plan.artDirection,risks:s.plan.risks,review:s.review,reason:s.plan.humanCheckpoint??'complex review fallback',artifacts:s.evidence.map(e=>({path:e.path,coverage:e.coverage,sha256:e.sha256}))}};}
-  if(type==='final'){checkMutable(s);if(!s.delivery||s.delivery.binding!==targetFingerprint(s)||!s.delivery.files.every(matches)||renderReasons(s).length)throw Error('Current actual delivery and review required');requireProvenance(s,s.delivery.files);return {revision:s.revision,stamp:stateFingerprint(s),binding:outputsFingerprint(s),detail:s.delivery};}
+  if(type==='final'){checkMutable(s);if(!s.delivery||s.delivery.binding!==targetFingerprint(s)||!s.delivery.files.every(matches)||renderReasons(s).some(x=>x!==FEEDBACK_BLOCK))throw Error('Current actual delivery and review required');requireProvenance(s,s.delivery.files);return {revision:s.revision,stamp:stateFingerprint(s),binding:outputsFingerprint(s),detail:s.delivery};}
   if(type==='resume'){if(!s.stopped||s.activeRender)throw Error('No stopped issue awaiting human decision');return {revision:s.revision,stamp:stateFingerprint(s),binding:null,detail:{stopped:s.stopped,issues:s.issues,coreRebuilds:s.coreRebuilds}};}
   if(type==='reopen'){if(!s.accepted||s.activeRender)throw Error('No accepted version to reopen');return {revision:s.revision,stamp:stateFingerprint(s),binding:null,detail:s.delivery};}
   throw Error('Unknown decision');
@@ -278,16 +299,39 @@ export function createDirector(config){
    if(type==='final'&&(!s.delivery?.files.every(matches)||!sourceOk(s)||!evidenceOk(s)))throw Error('Output changed during question');
    if(type==='final')requireProvenance(s,s.delivery.files);
    audit(s,'human-decision',{type,accepted,receipt});
-   if(!accepted){if(type==='previs'||type==='final')s.stopped={reason:'Human requested revision / declined '+type,issue:null};return;}
+   if(!accepted){if(type==='previs'||type==='final'){s.stopped={reason:'Human paused / declined '+type,issue:null};}return;}
+   if(['previs','final'].includes(type))delete s.pendingFeedback;
    if(type==='previs')s.preApproval={binding:request.binding,receipt};
    if(type==='final')s.accepted={binding:request.binding,receipt,at:new Date().toISOString()};
    if(type==='resume'){
     if(s.stopped.issue){const i=s.issues.find(x=>x.id===s.stopped.issue);if(!i)throw Error('Stopped issue missing');i.localBudget=i.attempts.filter(a=>a.type==='local').length+3;i.noImproveBudget=Math.max(i.noImproveBudget,2+(()=>{let n=0;for(const a of [...i.attempts].reverse()){if(a.outcome!=='no-improvement')break;n++;}return n;})());}
     if(s.coreRebuilds>=s.coreBudget&&(s.stopped.reason.startsWith('Core creative')||s.stopped.issue&&s.issues.find(i=>i.id===s.stopped.issue)?.attempts.at(-1)?.type==='core'))s.coreBudget=s.coreRebuilds+2;
-    s.stopped=null;resetReview(s);
+    // A pause does not discard unresolved native feedback. Preserve its exact review only
+    // while the original artifacts remain unchanged; its blocker still requires resolution.
+    const pausedWithFeedback=s.stopped.reason.startsWith('Human paused / declined ')&&s.pendingFeedback&&sourceOk(s)&&evidenceOk(s)&&(s.pendingFeedback.type==='previs'?s.pendingFeedback.binding===targetFingerprint(s):s.delivery?.files.every(matches)&&s.pendingFeedback.binding===outputsFingerprint(s));
+    s.stopped=null;if(!pausedWithFeedback)resetReview(s);
    }
    if(type==='reopen'){s.accepted=null;s.delivery=null;s.preApproval=null;s.review=null;}
   });return status();
+ }
+ function applyHumanFeedback(type,request,feedback,receipt){
+  if(!['previs','final'].includes(type)||receipt?.source!=='dsh-userQuestions.ask')throw Error('Native review feedback required');
+  if(feedback!==null&&(typeof feedback!=='string'||!feedback.trim()||feedback.length>6000))throw Error('Invalid native feedback');
+  let response;
+  write(s=>{
+   if(request.stamp!==stateFingerprint(s))throw Error('Project changed during question; feedback not applied');
+   checkMutable(s);
+   if(!evidenceOk(s)||!sourceOk(s))throw Error('Evidence changed during question');
+   if(type==='final'){if(!s.delivery?.files.every(matches))throw Error('Output changed during question');requireProvenance(s,s.delivery.files);}
+   const lastApproval=s.history.findLastIndex(h=>h.event==='human-decision'&&h.accepted&&h.type===type);
+   const thread=s.history.slice(lastApproval+1).findLast(h=>h.event==='human-feedback'&&h.type===type);
+   const issueId=thread?.issue??'human-'+randomUUID();
+   const state={id:issueId,type,revision:s.revision,binding:request.binding,feedback,receipt,...(type==='final'?{basisDelivery:s.delivery.files.map(f=>f.sha256)}:{}),basisEvidence:s.evidence.map(({segment,kind,sha256})=>({segment,kind,sha256}))};
+   s.pendingFeedback=state;
+   // Persist the genuine user's reply; no approval, budget extension, or fabricated perception.
+   audit(s,'human-feedback',{type,issue:issueId,receipt});
+   response={kind:'feedback',issueId,feedback,approved:false,next:feedback?'明确意见：用 director_record_fix 和此 issueId 记录实际局部修订，登记新证据；若仅提问或不明确，只问一句或回答，不改变作品。用户明确确认原样时方可重新请求原版本确认。':'只问一句：你最想调整哪里？确认后沿用该 issueId 局部返工，无需另批续作。'};
+  });return {...status(),humanReply:response};
  }
  function modules(s){
   const refs=['SKILL.md','references/01-director-core.md','references/11-production-workflow.md','references/project-state-spec.md'];
@@ -357,7 +401,7 @@ export function createDirector(config){
   const safe=files.map(n=>{const p=resolve(internal,n),st=lstatSync(p);if(!st.isFile()||st.isSymbolicLink()||st.size>8*1024*1024)throw Error('Invalid approval report');return {n,p,mtime:st.mtimeMs};}).sort((a,b)=>b.mtime-a.mtime);
   return {reportPath:relative(root,safe[0].p),report:JSON.parse(readFileSync(safe[0].p,'utf8'))};
  }
- modules(read());return {root,status,gate,section,begin,submit,putReview,fix,delivery,approvalRequest,applyHuman,render,renderVersion,formalGate,productionSummary,saveApprovalReport,readApprovalReport,
+ modules(read());return {root,status,gate,section,begin,submit,putReview,fix,delivery,approvalRequest,applyHuman,applyHumanFeedback,render,renderVersion,formalGate,productionSummary,saveApprovalReport,readApprovalReport,
   sampleFrames:(a,signal)=>extractFrames({root,source:a.source,inspect,ffmpegPath:config.ffmpegPath,times:a.times,signal}),
   changeRequest:a=>{const s=read();checkMutable(s);const next=planInput(a);if(!s.plan||!protectedChange(s.plan,next))throw Error('No protected change; use director_begin');return {revision:s.revision,stamp:stateFingerprint(s),nextHash:hashObject(next),detail:{before:s.plan.constraints,after:next.constraints,sourceBefore:s.plan.sourceFiles,sourceAfter:next.sourceFiles,modeBefore:s.plan.mode,modeAfter:next.mode,creativeBefore:{intent:s.plan.intent,artDirection:s.plan.artDirection,selected:s.plan.paths.find(p=>p.id===s.plan.selected),...(s.plan.creativeStudy?{creativeStudy:s.plan.creativeStudy}:{})},creativeAfter:{intent:next.intent,artDirection:next.artDirection,selected:next.paths.find(p=>p.id===next.selected),...(next.creativeStudy?{creativeStudy:next.creativeStudy}:{})},checkpointBefore:s.plan.humanCheckpoint,checkpointAfter:next.humanCheckpoint,scriptBefore:s.plan.scriptBasis,scriptAfter:next.scriptBasis}};},
   reviewRequest:()=>{const s=read();checkMutable(s);if(s.review?.binding===targetFingerprint(s)&&s.review.origin==='independent')throw Error('Already completed independent review for this evidence');if(needs(s).length)throw Error(needs(s).join('; '));return {binding:targetFingerprint(s),plan:s.plan,evidence:s.evidence,issues:s.issues.filter(i=>i.open)};},

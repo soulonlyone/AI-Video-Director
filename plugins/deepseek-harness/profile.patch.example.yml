@@ -5,6 +5,8 @@
   config:
     # Adaptive craft support: off / light / adaptive / guided. No additional approval.
     creativeAssist: adaptive
+    # Native single-question feedback by default; compact restores old fixed cards.
+    approvalStyle: conversation
     projectRoot: 'C:/path/to/empty-director-probe'
     probe: true
     # Production: remove probe, configure exact renderTools or fixed renderJobs.
